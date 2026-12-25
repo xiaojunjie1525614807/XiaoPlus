@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/api_connection.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/dns_resolver.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -153,7 +155,10 @@ class Request {
               ..badCertificateCallback = (cert, host, port) => true
           : () => HttpClient()
               ..idleTimeout = const Duration(seconds: 15)
-              ..autoUncompress = false, // Http2Adapter没有自动解压, 统一行为
+              ..autoUncompress = false // Http2Adapter没有自动解压, 统一行为
+              ..connectionFactory = Pref.enableApiDnsFallback
+                  ? ApiDnsConnector.connectionFactory
+                  : null,
     );
 
     final connectionManager = _enableHttp2
@@ -182,6 +187,7 @@ class Request {
   @pragma('vm:notify-debugger-on-exception')
   static void _resetAdaptersForNetworkChange() {
     try {
+      ApiDnsResolver.clearCache();
       final (h11, connectionManager) = _createPool();
       if (connectionManager != null) {
         (dio.httpClientAdapter as Http2Adapter)

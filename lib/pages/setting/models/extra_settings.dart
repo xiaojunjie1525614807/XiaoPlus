@@ -235,6 +235,14 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
     needReboot: true,
   ),
+  const SwitchModel(
+    title: 'API 备用 DNS',
+    subtitle: '系统 DNS 返回不可用地址时，改用 223.5.5.5 解析 B 站 API',
+    leading: Icon(Icons.dns_outlined),
+    setKey: SettingBoxKey.enableApiDnsFallback,
+    defaultVal: true,
+    needReboot: true,
+  ),
   const NormalModel(
     title: '连接重试次数',
     subtitle: '为0时禁用',
