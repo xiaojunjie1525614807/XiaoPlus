@@ -1,7 +1,7 @@
-package com.example.piliplus;
+package com.example.xiaoplus;
 
-import static com.example.piliplus.MediaHelper.getCustomRemoteAction;
-import static com.example.piliplus.MediaHelper.getRemoteAction;
+import static com.example.xiaoplus.MediaHelper.getCustomRemoteAction;
+import static com.example.xiaoplus.MediaHelper.getRemoteAction;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
