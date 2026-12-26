@@ -33,6 +33,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -100,7 +101,9 @@ abstract final class VideoHttp {
           list.add(videoItem);
         }
       }
-      return Success(list);
+      return Success(
+        await OfficialVerifyFilter.filterList(list, (e) => e.owner.mid),
+      );
     } else {
       return Error(res.data['message']);
     }
@@ -196,7 +199,9 @@ abstract final class VideoHttp {
           list.add(videoItem);
         }
       }
-      return Success(list);
+      return Success(
+        await OfficialVerifyFilter.filterList(list, (e) => e.owner.mid),
+      );
     } else {
       return Error(res.data['message']);
     }
@@ -225,11 +230,12 @@ abstract final class VideoHttp {
       queryParameters: {'pn': pn, 'ps': ps},
     );
     if (res.data['code'] == 0) {
+      final list = (res.data['data']['list'] as List)
+          .where(_filterHotAndRank)
+          .map((e) => HotVideoItemModel.fromJson(e))
+          .toList();
       return Success(
-        (res.data['data']['list'] as List)
-            .where(_filterHotAndRank)
-            .map((e) => HotVideoItemModel.fromJson(e))
-            .toList(),
+        await OfficialVerifyFilter.filterList(list, (e) => e.owner.mid),
       );
     } else {
       return Error(res.data['message']);
@@ -423,10 +429,17 @@ abstract final class VideoHttp {
                     RecommendFilter.filterMetrics(i)),
           )
           .toList();
-      await _loadRelatedTags(items);
-      final list = items
-          ?.where((i) => !RecommendFilter.filterKeyword(i))
-          .toList();
+      var list = items == null
+          ? null
+          : await OfficialVerifyFilter.filterList(
+              items,
+              (i) => i.owner.mid,
+            );
+      if (list == null) {
+        return const Success(null);
+      }
+      await _loadRelatedTags(list);
+      list = list.where((i) => !RecommendFilter.filterKeyword(i)).toList();
       return Success(list);
     } else {
       return Error(res.data['message']);
@@ -1063,11 +1076,12 @@ abstract final class VideoHttp {
       queryParameters: await WbiSign.makSign({'rid': rid, 'type': 'all'}),
     );
     if (res.data['code'] == 0) {
+      final list = (res.data['data']['list'] as List)
+          .where(_filterHotAndRank)
+          .map((e) => HotVideoItemModel.fromJson(e))
+          .toList();
       return Success(
-        (res.data['data']['list'] as List)
-            .where(_filterHotAndRank)
-            .map((e) => HotVideoItemModel.fromJson(e))
-            .toList(),
+        await OfficialVerifyFilter.filterList(list, (e) => e.owner.mid),
       );
     } else {
       return Error(res.data['message']);

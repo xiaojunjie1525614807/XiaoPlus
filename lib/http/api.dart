@@ -365,6 +365,9 @@ abstract final class Api {
   // 用户名片信息
   static const String memberCardInfo = '/x/web-interface/card';
 
+  // 批量用户名片（含认证信息，最多 50 个 mid）
+  static const String memberCards = '/x/polymer/pc-electron/v1/user/cards';
+
   // 用户投稿
   // https://api.bilibili.com/x/space/wbi/arc/search?
   // mid=85754245&

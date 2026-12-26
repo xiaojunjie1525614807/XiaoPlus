@@ -11,6 +11,8 @@ import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
 import 'package:PiliPlus/models_new/search/search_trending/data.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -100,20 +102,29 @@ abstract final class SearchHttp {
           return const Error('触发风控');
         }
         try {
-          return Success(
-            switch (searchType) {
-              .all => SearchVideoData.fromSearchAll(dataData, keyword: keyword),
-              .video => SearchVideoData.fromJson(dataData, keyword: keyword),
-              .media_bangumi ||
-              .media_ft => SearchPgcData.fromJson(dataData, keyword: keyword),
-              .live_room => SearchLiveData.fromJson(dataData, keyword: keyword),
-              .bili_user => SearchUserData.fromJson(dataData, keyword: keyword),
-              .article => SearchArticleData.fromJson(
-                dataData,
-                keyword: keyword,
-              ),
-            } as R,
-          );
+          final result = switch (searchType) {
+            .all => SearchVideoData.fromSearchAll(
+              dataData,
+              keyword: keyword,
+            ),
+            .video => SearchVideoData.fromJson(dataData, keyword: keyword),
+            .media_bangumi ||
+            .media_ft => SearchPgcData.fromJson(dataData, keyword: keyword),
+            .live_room => SearchLiveData.fromJson(
+              dataData,
+              keyword: keyword,
+            ),
+            .bili_user => SearchUserData.fromJson(
+              dataData,
+              keyword: keyword,
+            ),
+            .article => SearchArticleData.fromJson(
+              dataData,
+              keyword: keyword,
+            ),
+          } as R;
+          await _filterBlueVerified(result);
+          return Success(result);
         } catch (e, s) {
           return Error('$e\n\n$s');
         }
@@ -122,6 +133,25 @@ abstract final class SearchHttp {
       }
     } else {
       return const Error('服务器错误');
+    }
+  }
+
+  static Future<void> _filterBlueVerified(SearchNumData result) async {
+    if (!Pref.blockBlueVerifiedUp) return;
+    if (result is SearchVideoData) {
+      if (result.list?.isNotEmpty == true) {
+        result.list = await OfficialVerifyFilter.filterList(
+          result.list!,
+          (e) => e.owner.mid,
+        );
+      }
+      result.searchUser?.removeWhere(
+        (e) => OfficialVerifyFilter.isBlueOfficial(e.officialVerify?.type),
+      );
+    } else if (result is SearchUserData) {
+      result.list?.removeWhere(
+        (e) => OfficialVerifyFilter.isBlueOfficial(e.officialVerify?.type),
+      );
     }
   }
 

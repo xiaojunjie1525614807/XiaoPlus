@@ -170,7 +170,13 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
             } catch (_) {}
           }
         } catch (_) {}
-        queryUserStat(response.staff);
+        if (Pref.blockBlueVerifiedUp) {
+          try {
+            await queryUserStat(response.staff);
+          } catch (_) {}
+        } else {
+          queryUserStat(response.staff);
+        }
       } else {
         res.toast();
         status.value = false;

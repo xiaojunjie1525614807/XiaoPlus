@@ -60,6 +60,7 @@ abstract final class SettingBoxKey {
       requireSearchKeyword = 'requireSearchKeyword',
       applyFilterToRelatedVideos = 'applyFilterToRelatedVideos',
       enableRelatedTagFilter = 'enableRelatedTagFilter',
+      blockBlueVerifiedUp = 'blockBlueVerifiedUp',
       autoUpdate = 'autoUpdate',
       maxCacheSize = 'maxCacheSize',
       defaultShowComment = 'defaultShowComment',

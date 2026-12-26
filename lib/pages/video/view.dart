@@ -73,6 +73,7 @@ import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -136,6 +137,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool isShowing = true;
   bool _filterPending = false;
   bool _filterBlocked = false;
+  String _filterMessage = '该视频已被关键词过滤';
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -206,17 +208,38 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     if (!mounted) return;
     if (ugcIntroController.isBlockedByKeyword) {
-      setState(() {
-        _filterPending = false;
-        _filterBlocked = true;
-      });
-      SmartDialog.showToast('该视频已被关键词过滤');
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).maybePop();
-      }
+      _blockByFilter('该视频已被关键词过滤');
+      return;
+    }
+    var isBlue = false;
+    final upCard = ugcIntroController.userStat.value.card;
+    if (upCard != null) {
+      isBlue = OfficialVerifyFilter.isBlueOfficial(upCard.official?.type);
+    } else {
+      try {
+        isBlue = await OfficialVerifyFilter.isBlue(
+          ugcIntroController.videoDetail.value.owner?.mid,
+        );
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    if (isBlue) {
+      _blockByFilter('该UP主为蓝标认证，已屏蔽');
     } else {
       setState(() => _filterPending = false);
       videoSourceInit();
+    }
+  }
+
+  void _blockByFilter(String message) {
+    setState(() {
+      _filterPending = false;
+      _filterBlocked = true;
+      _filterMessage = message;
+    });
+    SmartDialog.showToast(message);
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).maybePop();
     }
   }
 
@@ -231,7 +254,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     children: [
                       const Icon(Icons.filter_alt_off_outlined, size: 48),
                       const SizedBox(height: 12),
-                      const Text('该视频已被关键词过滤'),
+                      Text(_filterMessage),
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => Navigator.of(context).maybePop(),

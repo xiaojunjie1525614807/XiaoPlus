@@ -18,6 +18,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -76,7 +77,14 @@ abstract final class UserHttp {
       }),
     );
     if (res.data['code'] == 0) {
-      return Success(LaterData.fromJson(res.data['data']));
+      final data = LaterData.fromJson(res.data['data']);
+      if (data.list != null) {
+        data.list = await OfficialVerifyFilter.filterList(
+          data.list!,
+          (e) => e.owner?.mid,
+        );
+      }
+      return Success(data);
     } else {
       return Error(res.data['message']);
     }
@@ -101,7 +109,9 @@ abstract final class UserHttp {
       options: Options(extra: {'account': account ?? Accounts.history}),
     );
     if (res.data['code'] == 0) {
-      return Success(HistoryData.fromJson(res.data['data']));
+      return Success(
+        await _filterBlueHistory(HistoryData.fromJson(res.data['data'])),
+      );
     } else {
       return Error(res.data['message']);
     }
@@ -302,10 +312,22 @@ abstract final class UserHttp {
       options: Options(extra: {'account': account ?? Accounts.history}),
     );
     if (res.data['code'] == 0) {
-      return Success(HistoryData.fromJson(res.data['data']));
+      return Success(
+        await _filterBlueHistory(HistoryData.fromJson(res.data['data'])),
+      );
     } else {
       return Error(res.data['message']);
     }
+  }
+
+  static Future<HistoryData> _filterBlueHistory(HistoryData data) async {
+    if (data.list != null) {
+      data.list = await OfficialVerifyFilter.filterList(
+        data.list!,
+        (e) => e.authorMid,
+      );
+    }
+    return data;
   }
 
   // 我的订阅

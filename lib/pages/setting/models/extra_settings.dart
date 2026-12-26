@@ -129,6 +129,13 @@ List<SettingsModel> get extraSettings => [
     setKey: SettingBoxKey.recordSearchHistory,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '屏蔽蓝标UP',
+    subtitle: '只屏蔽机构认证（蓝标）；视频列表加载时批量查询认证，每页最多一次（需登录）',
+    leading: Icon(Icons.verified_outlined),
+    setKey: SettingBoxKey.blockBlueVerifiedUp,
+    defaultVal: true,
+  ),
   getBanWordModel(
     title: '搜索结果关键词过滤',
     key: SettingBoxKey.banWordForSearch,

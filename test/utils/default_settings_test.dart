@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:PiliPlus/utils/recommend_filter.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,5 +41,14 @@ void main() {
 
   test('related video tag lookup is enabled by default', () {
     expect(Pref.enableRelatedTagFilter, isTrue);
+  });
+
+  test('blue-badge filtering only targets institution verification', () {
+    expect(Pref.blockBlueVerifiedUp, isTrue);
+    expect(OfficialVerifyFilter.isBlueType(1), isTrue);
+    expect(OfficialVerifyFilter.isBlueType(0), isFalse);
+    expect(OfficialVerifyFilter.isBlueType(-1), isFalse);
+    expect(OfficialVerifyFilter.isBlueOfficial(1), isTrue);
+    expect(OfficialVerifyFilter.isBlueOfficial(0), isFalse);
   });
 }

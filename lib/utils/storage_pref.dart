@@ -684,6 +684,11 @@ abstract final class Pref {
     defaultValue: true,
   );
 
+  static bool get blockBlueVerifiedUp => _setting.get(
+    SettingBoxKey.blockBlueVerifiedUp,
+    defaultValue: true,
+  );
+
   static bool get enableBackgroundPlay =>
       _setting.get(SettingBoxKey.enableBackgroundPlay, defaultValue: true);
 

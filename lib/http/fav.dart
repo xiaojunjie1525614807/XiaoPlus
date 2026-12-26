@@ -15,6 +15,7 @@ import 'package:PiliPlus/models_new/space/space_fav/data.dart';
 import 'package:PiliPlus/models_new/sub/sub_detail/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
+import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:dio/dio.dart';
 
 abstract final class FavHttp {
@@ -73,9 +74,17 @@ abstract final class FavHttp {
       },
     );
     if (res.data['code'] == 0) {
-      return Success(
-        FavDetailData.fromJson(res.data['data'], pageDesc: pageDesc),
+      final data = FavDetailData.fromJson(
+        res.data['data'],
+        pageDesc: pageDesc,
       );
+      if (data.medias != null) {
+        data.medias = await OfficialVerifyFilter.filterList(
+          data.medias!,
+          (e) => e.upper?.mid,
+        );
+      }
+      return Success(data);
     } else {
       return Error(res.data['message']);
     }
