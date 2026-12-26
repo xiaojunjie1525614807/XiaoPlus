@@ -35,7 +35,12 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
         .map((e) => SearchVideoItemModel.fromJson(e))
         .where(
           (e) =>
-              !SearchFilter.isBlockedAny([e.title, e.tag, e.owner.name]) &&
+              !SearchFilter.isBlockedAny([
+                e.title,
+                e.tag,
+                e.desc,
+                e.owner.name,
+              ]) &&
               SearchFilter.allowByQuery(keyword, [e.title]),
         )
         .toList();
@@ -63,6 +68,7 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
                       !SearchFilter.isBlockedAny([
                         e.title,
                         e.tag,
+                        e.desc,
                         e.owner.name,
                       ]) &&
                       SearchFilter.allowByQuery(keyword, [e.title]),
@@ -218,7 +224,12 @@ class SearchUser {
         ?.map((e) => SearchVideoItemModel.fromJson(e as Map<String, dynamic>))
         .where(
           (e) =>
-              !SearchFilter.isBlockedAny([e.title, e.tag, e.owner.name]) &&
+              !SearchFilter.isBlockedAny([
+                e.title,
+                e.tag,
+                e.desc,
+                e.owner.name,
+              ]) &&
               SearchFilter.allowByQuery(keyword, [e.title]),
         )
         .toList(),
@@ -245,6 +256,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
     arcurl = json['arcurl'];
     aid = json['aid'];
     bvid = json['bvid'];
+    tag = json['tag'];
     titleList = Em.regTitle(json['title']);
     title = titleList!.map((i) => i.text).join();
     desc = json['description'];
