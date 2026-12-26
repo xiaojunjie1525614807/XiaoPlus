@@ -51,7 +51,9 @@ class _StudyHeader extends StatelessWidget {
     return Obx(() {
       final jp = controller.japaneseTrack.value;
       final zh = controller.chineseTrack.value;
-      final jpLabel = jp?.lanDoc ?? jp?.lan ?? '日语';
+      final jpLabel = controller.usingAsr.value
+          ? 'AI 语音识别'
+          : jp?.lanDoc ?? jp?.lan ?? '日语';
       final zhLabel = zh == null ? '未找到中文字幕' : (zh.lanDoc ?? zh.lan);
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -160,7 +162,9 @@ class _StudyLoading extends StatelessWidget {
               ],
               const SizedBox(height: 14),
               Text(
-                '字幕分析在设备本地完成',
+                controller.usingAsr.value
+                    ? '音频由阿里云百炼识别，字幕分析在本机完成'
+                    : '字幕分析在设备本地完成',
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
                   fontSize: 11,
@@ -192,7 +196,7 @@ class _StudyError extends StatelessWidget {
             Icon(Icons.error_outline, size: 36, color: scheme.error),
             const SizedBox(height: 12),
             Text(
-              '日语字幕处理失败',
+              controller.usingAsr.value ? 'AI 字幕生成失败' : '日语字幕处理失败',
               style: TextStyle(
                 color: scheme.onSurface,
                 fontSize: 15,

@@ -1179,9 +1179,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           }
         },
         child: Text(
-          videoDetailController.japaneseStudy.enabled.value
-              ? '退出日语学习'
-              : '日语学习模式',
+          videoDetailController.japaneseStudy.actionLabel,
         ),
       ),
       PopupMenuItem(

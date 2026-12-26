@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/pages/fullscreen_sc.dart';
+import 'package:PiliPlus/pages/setting/pages/japanese_asr_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
@@ -262,6 +263,12 @@ List<SettingsModel> get playSettings => [
     leading: const Icon(Icons.closed_caption_outlined),
     getSubtitle: () => '当前选择偏好：${Pref.subtitlePreferenceV2.desc}',
     onTap: _showSubtitleDialog,
+  ),
+  NormalModel(
+    title: '日语学习 AI 识别',
+    subtitle: '配置阿里云百炼 Qwen3-ASR，用于没有日语字幕的视频',
+    leading: const Icon(Icons.record_voice_over_outlined),
+    onTap: (_, _) => Get.to(() => const JapaneseAsrSettingPage()),
   ),
   if (PlatformUtils.isDesktop)
     SwitchModel(

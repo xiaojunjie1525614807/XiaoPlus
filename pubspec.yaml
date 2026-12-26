@@ -184,6 +184,7 @@ dependencies:
   window_manager: ^0.7.2
   kana_kit: ^2.1.1
   mecab_for_flutter: ^1.1.0
+  flutter_secure_storage: ^11.2.0
 
 dependency_overrides:
   flutter_inappwebview_android:

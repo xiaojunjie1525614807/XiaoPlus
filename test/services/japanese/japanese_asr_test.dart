@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:PiliPlus/models/video/study/japanese_study.dart';
+import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
+import 'package:PiliPlus/services/japanese/japanese_asr_service.dart';
+import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
+import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('API URL normalization', () {
+    test('accepts an API host and appends the compatible-mode path', () {
+      expect(
+        JapaneseAsrConfig.normalizeBaseUrl(
+          'llm-abc.cn-beijing.maas.aliyuncs.com',
+        ),
+        'https://llm-abc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+      );
+    });
+
+    test('keeps an already complete base URL', () {
+      expect(
+        JapaneseAsrConfig.normalizeBaseUrl(
+          'https://dashscope.aliyuncs.com/compatible-mode/v1/',
+        ),
+        'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      );
+    });
+
+    test('strips a pasted chat completions path', () {
+      expect(
+        JapaneseAsrConfig.normalizeBaseUrl(
+          'https://llm-abc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions',
+        ),
+        'https://llm-abc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+      );
+    });
+
+    test('rejects plain HTTP', () {
+      expect(
+        () => JapaneseAsrConfig.normalizeBaseUrl('http://example.com'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Qwen response parsing', () {
+    test('sends the expected request and returns the response', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      String? requestPath;
+      String? authorization;
+      Map<String, dynamic>? requestBody;
+      server.listen((request) async {
+        requestPath = request.uri.path;
+        authorization = request.headers.value('authorization');
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': 'こんにちは'},
+                },
+              ],
+            }),
+          );
+        await request.response.close();
+      });
+
+      final client = QwenAsrClient(
+        JapaneseAsrConfig(
+          baseUrl: 'http://127.0.0.1:${server.port}/compatible-mode/v1',
+          model: 'qwen3-asr-flash',
+          apiKey: 'test-key',
+        ),
+      );
+      final text = await client.recognizeUint8List(
+        Uint8List.fromList([1, 2, 3, 4]),
+      );
+
+      expect(text, 'こんにちは');
+      expect(requestPath, '/compatible-mode/v1/chat/completions');
+      expect(authorization, 'Bearer test-key');
+      expect(requestBody?['model'], 'qwen3-asr-flash');
+      expect(requestBody?['stream'], false);
+      expect(requestBody?['asr_options'], {'language': 'ja'});
+      final messages = requestBody?['messages'] as List<dynamic>;
+      final content =
+          (messages.single as Map<String, dynamic>)['content'] as List<dynamic>;
+      final inputAudio =
+          (content.single as Map<String, dynamic>)['input_audio']
+              as Map<String, dynamic>;
+      expect(
+        (inputAudio['data'] as String).startsWith('data:audio/wav;base64,'),
+        isTrue,
+      );
+    });
+
+    test('reads the standard OpenAI-compatible content', () {
+      expect(
+        QwenAsrClient.parseResponse({
+          'choices': [
+            {
+              'message': {'content': ' 日本語のテストです。 '},
+            },
+          ],
+        }),
+        '日本語のテストです。',
+      );
+    });
+
+    test('reads content lists and cleans whitespace', () {
+      expect(
+        QwenAsrClient.extractText([
+          {'type': 'text', 'text': '  日本'},
+          {'type': 'text', 'text': '語  '},
+        ]),
+        '日本語',
+      );
+      expect(
+        QwenAsrClient.extractText('<|ja|> こんにちは  <|end|>'),
+        'こんにちは',
+      );
+    });
+
+    test('surfaces an error object', () {
+      expect(
+        () => QwenAsrClient.parseResponse({
+          'error': {'message': 'invalid api key'},
+        }),
+        throwsA(
+          isA<QwenAsrException>().having(
+            (e) => e.message,
+            'message',
+            'invalid api key',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('audio segmentation', () {
+    test('turns silence intervals into speech intervals', () {
+      const logs = '''
+[silencedetect @ 0x1] silence_start: 2
+[silencedetect @ 0x1] silence_end: 3 | silence_duration: 1
+[silencedetect @ 0x1] silence_start: 5
+[silencedetect @ 0x1] silence_end: 8 | silence_duration: 3
+''';
+      final segments = JapaneseAsrService.parseVoiceSegments(
+        logs,
+        const Duration(seconds: 10),
+      );
+      expect(
+        segments
+            .map(
+              (s) => (
+                s.start.inMilliseconds,
+                s.end.inMilliseconds,
+              ),
+            )
+            .toList(),
+        [(0, 2000), (3000, 5000), (8000, 10000)],
+      );
+    });
+
+    test('splits long speech when no silence is reported', () {
+      final segments = JapaneseAsrService.parseVoiceSegments(
+        '',
+        const Duration(seconds: 60),
+      );
+      expect(segments.length, 3);
+      expect(segments.first.start, Duration.zero);
+      expect(segments.last.end, const Duration(seconds: 60));
+      expect(
+        segments.every(
+          (s) => s.end - s.start <= const Duration(seconds: 25),
+        ),
+        isTrue,
+      );
+    });
+
+    test('keeps speech before an unterminated final silence', () {
+      const logs = '[silencedetect @ 0x1] silence_start: 8\n';
+      final segments = JapaneseAsrService.parseVoiceSegments(
+        logs,
+        const Duration(seconds: 10),
+      );
+      expect(segments.length, 1);
+      expect(segments.single.start, Duration.zero);
+      expect(segments.single.end, const Duration(seconds: 8));
+    });
+
+    test('returns no speech for an entirely silent clip', () {
+      const logs = '''
+[silencedetect @ 0x1] silence_start: 0
+[silencedetect @ 0x1] silence_end: 10 | silence_duration: 10
+''';
+      expect(
+        JapaneseAsrService.parseVoiceSegments(
+          logs,
+          const Duration(seconds: 10),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('WAV building', () {
+    test('writes a 16 kHz mono PCM header and appends the samples', () {
+      final pcm = Uint8List.fromList([0, 0, 1, 2, 3, 4]);
+      final wav = JapaneseAsrService.buildWav(pcm);
+      final data = ByteData.sublistView(wav);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      expect(data.getUint32(4, Endian.little), 36 + pcm.length);
+      expect(data.getUint16(22, Endian.little), 1);
+      expect(data.getUint32(24, Endian.little), 16000);
+      expect(data.getUint32(28, Endian.little), 32000);
+      expect(data.getUint32(40, Endian.little), pcm.length);
+      expect(wav.sublist(44), pcm);
+    });
+  });
+
+  group('cache key', () {
+    test('uses bvid and cid when available', () {
+      expect(
+        JapaneseAsrService.cacheKey(
+          bvid: 'BV1xx411c7mD',
+          aid: 1,
+          cid: 123,
+        ),
+        'BV1xx411c7mD_123',
+      );
+    });
+
+    test('falls back to aid when bvid is empty', () {
+      expect(
+        JapaneseAsrService.cacheKey(bvid: '', aid: 42, cid: 123),
+        'av42_123',
+      );
+    });
+  });
+
+  group('cache storage', () {
+    test('round-trips cues and clears the cache directory', () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'xiaoplus_asr_cache_',
+      );
+      addTearDown(() async {
+        if (temp.existsSync()) await temp.delete(recursive: true);
+      });
+      appSupportDirPath = temp.path;
+      const cues = [
+        JapaneseSubtitleCue(
+          start: Duration(milliseconds: 100),
+          end: Duration(milliseconds: 900),
+          text: 'テスト',
+        ),
+      ];
+      expect(await JapaneseAsrCache.contains('BV1test_1'), isFalse);
+      await JapaneseAsrCache.save(
+        key: 'BV1test_1',
+        cues: cues,
+        model: 'qwen3-asr-flash',
+      );
+      expect(await JapaneseAsrCache.contains('BV1test_1'), isTrue);
+      final loaded = await JapaneseAsrCache.load('BV1test_1');
+      expect(loaded, isNotNull);
+      expect(loaded!.single.text, 'テスト');
+      expect(loaded.single.start, const Duration(milliseconds: 100));
+      expect(loaded.single.end, const Duration(milliseconds: 900));
+      expect(await JapaneseAsrCache.clearAll(), 1);
+      expect(await JapaneseAsrCache.load('BV1test_1'), isNull);
+    });
+  });
+}

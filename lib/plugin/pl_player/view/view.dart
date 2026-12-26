@@ -693,9 +693,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       }
                     },
                     child: Text(
-                      videoDetailController.japaneseStudy.enabled.value
-                          ? '退出日语学习'
-                          : '日语学习模式',
+                      videoDetailController.japaneseStudy.actionLabel,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,

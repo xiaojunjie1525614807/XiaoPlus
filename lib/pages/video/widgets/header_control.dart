@@ -22,6 +22,7 @@ import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
+import 'package:PiliPlus/pages/setting/pages/japanese_asr_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/popup_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -611,11 +612,21 @@ class HeaderControlState extends State<HeaderControl>
                   },
                   leading: const Icon(Icons.translate, size: 20),
                   title: Text(
-                    videoDetailCtr.japaneseStudy.enabled.value
-                        ? '退出日语学习'
-                        : '日语学习模式',
+                    videoDetailCtr.japaneseStudy.actionLabel,
                     style: titleStyle,
                   ),
+                ),
+                ListTile(
+                  dense: true,
+                  onTap: () {
+                    Get.back();
+                    Get.to(() => const JapaneseAsrSettingPage());
+                  },
+                  leading: const Icon(
+                    Icons.record_voice_over_outlined,
+                    size: 20,
+                  ),
+                  title: const Text('AI 日语识别设置', style: titleStyle),
                 ),
                 ListTile(
                   dense: true,
