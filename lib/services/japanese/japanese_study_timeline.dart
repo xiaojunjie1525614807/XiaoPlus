@@ -48,6 +48,17 @@ abstract final class JapaneseStudyTimeline {
   };
   static const Set<String> _commaMarks = {'、', '，', ','};
   static const Set<String> _ellipsisMarks = {'…', '‥'};
+  static const Set<String> _otherPunctuation = {
+    '.',
+    '：',
+    ':',
+    '；',
+    ';',
+    '・',
+    '〜',
+    '~',
+    '～',
+  };
   static const String _smallKana = 'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ';
 
   /// Splits every cue into sentence-sized cues while keeping the original
@@ -103,6 +114,90 @@ abstract final class JapaneseStudyTimeline {
       previousEndUs = pieceEndUs;
     }
     return result;
+  }
+
+  /// Whether a long ASR cue has no sentence-ending mark at all.
+  ///
+  /// The local splitter can only use punctuation and quote changes. Moonshine
+  /// sometimes returns a long, completely unpunctuated utterance; those cues
+  /// need semantic sentence boundaries before they can be shown as study
+  /// lines.
+  static bool needsPunctuation(String text, {int minLength = 20}) {
+    final normalized = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized.length <= minLength) return false;
+    for (final rune in normalized.runes) {
+      if (_terminalMarks.contains(String.fromCharCode(rune))) return false;
+    }
+    return true;
+  }
+
+  /// Removes punctuation and whitespace so a punctuation-only edit can be
+  /// distinguished from a model that rewrote or translated the source.
+  static String punctuationFingerprint(String text) {
+    final buffer = StringBuffer();
+    for (final rune in text.runes) {
+      final ch = String.fromCharCode(rune);
+      if (ch.trim().isEmpty ||
+          _openingBrackets.contains(ch) ||
+          _closingBrackets.contains(ch) ||
+          _commaMarks.contains(ch) ||
+          _terminalMarks.contains(ch) ||
+          _ellipsisMarks.contains(ch) ||
+          _otherPunctuation.contains(ch)) {
+        continue;
+      }
+      buffer.write(ch);
+    }
+    return buffer.toString();
+  }
+
+  /// Whether a DeepSeek rewrite still looks like a light edit of the source.
+  ///
+  /// Correcting an ASR homophone or a wrong particle is allowed, while a
+  /// translation, a large paraphrase or a non-Japanese rewrite is rejected.
+  static bool isPlausibleRevision(String source, String candidate) {
+    final original = punctuationFingerprint(source);
+    final revised = punctuationFingerprint(candidate);
+    if (original == revised) return true;
+    if (original.isEmpty || revised.isEmpty) return false;
+    if (_containsKana(original) && !_containsKana(revised)) return false;
+
+    final originalRunes = original.runes.toList();
+    final revisedRunes = revised.runes.toList();
+    final maxLength = math.max(originalRunes.length, revisedRunes.length);
+    final maxDistance = math.max(4, (maxLength * .25).floor());
+    return _editDistance(originalRunes, revisedRunes) <= maxDistance;
+  }
+
+  static bool _containsKana(String text) {
+    for (final rune in text.runes) {
+      if ((rune >= 0x3040 && rune <= 0x30FF) ||
+          (rune >= 0xFF66 && rune <= 0xFF9F)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static int _editDistance(List<int> a, List<int> b) {
+    if (a.isEmpty) return b.length;
+    if (b.isEmpty) return a.length;
+    var previous = List<int>.generate(b.length + 1, (index) => index);
+    var current = List<int>.filled(b.length + 1, 0);
+    for (var i = 1; i <= a.length; i++) {
+      current[0] = i;
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+        current[j] = math.min(
+          math.min(current[j - 1] + 1, previous[j] + 1),
+          previous[j - 1] + cost,
+        );
+      }
+      final swap = previous;
+      previous = current;
+      current = swap;
+    }
+    return previous[b.length];
   }
 
   /// Splits raw ASR or subtitle text at sentence boundaries and at very long

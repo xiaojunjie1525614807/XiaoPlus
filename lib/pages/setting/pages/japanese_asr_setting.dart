@@ -8,6 +8,7 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_punctuation_cache.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -43,6 +44,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
   bool _showDeepSeekKey = false;
   bool _deepSeekAutoTranslate = true;
   bool _deepSeekGrammar = true;
+  bool _deepSeekCorrectAsr = true;
   JapaneseAsrEngine _engine = JapaneseAsrEngine.auto;
   bool _modelInstalled = false;
 
@@ -90,6 +92,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _hasDeepSeekKey = deepSeekConfig.apiKey.isNotEmpty;
         _deepSeekAutoTranslate = deepSeekConfig.autoTranslate;
         _deepSeekGrammar = deepSeekConfig.grammarEnabled;
+        _deepSeekCorrectAsr = deepSeekConfig.correctAsrErrors;
         _loading = false;
       });
     } catch (e) {
@@ -128,6 +131,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
             : _deepSeekApiKeyCtr.text,
         autoTranslate: _deepSeekAutoTranslate,
         grammarEnabled: _deepSeekGrammar,
+        correctAsrErrors: _deepSeekCorrectAsr,
       );
       final config = await JapaneseAsrSettings.load();
       final installed = await JapaneseLocalAsrModel.isInstalled();
@@ -146,6 +150,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _hasDeepSeekKey = deepSeekConfig.apiKey.isNotEmpty;
         _deepSeekAutoTranslate = deepSeekConfig.autoTranslate;
         _deepSeekGrammar = deepSeekConfig.grammarEnabled;
+        _deepSeekCorrectAsr = deepSeekConfig.correctAsrErrors;
         _saving = false;
       });
       SmartDialog.showToast('已保存');
@@ -180,7 +185,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     final confirmed = await showConfirmDialog(
       context: context,
       title: const Text('清除 DeepSeek API Key'),
-      content: const Text('清除后，无中文字幕的视频将无法自动翻译和生成语法讲解。'),
+      content: const Text('清除后，无中文字幕的视频将无法整理识别文本、自动翻译和生成语法讲解。'),
     );
     if (!confirmed || !mounted) return;
     try {
@@ -199,14 +204,15 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
   Future<void> _clearCache() async {
     final confirmed = await showConfirmDialog(
       context: context,
-      title: const Text('清除 AI 识别/翻译缓存'),
-      content: const Text('下次打开视频时会重新进行 AI 识别和自动翻译。'),
+      title: const Text('清除 AI 识别/整理/翻译缓存'),
+      content: const Text('下次打开视频时会重新进行 AI 识别、文本整理和自动翻译。'),
     );
     if (!confirmed || !mounted) return;
     try {
       final count =
           await JapaneseAsrCache.clearAll() +
-          await JapaneseStudyAiCache.clearAll();
+          await JapaneseStudyAiCache.clearAll() +
+          await JapaneseStudyPunctuationCache.clearAll();
       if (mounted) {
         SmartDialog.showToast(count == 0 ? '没有缓存' : '已清除 $count 个缓存');
       }
@@ -329,7 +335,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         Text(
                           '为没有日语字幕的日语原声视频提供 AI 字幕。'
                           '本地识别不上传音频；云端模式只把音频发给阿里云百炼；'
-                          '没有中文字幕时，DeepSeek 只接收日语文本用于翻译和语法讲解。',
+                          '没有中文字幕时，DeepSeek 只接收日语文本用于整理（补标点、纠正明显错字）、翻译和语法讲解。',
                           style: textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -493,7 +499,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         ),
                         const SizedBox(height: 22),
                         Text(
-                          '翻译与语法（DeepSeek）',
+                          '文本整理、翻译与语法（DeepSeek）',
                           style: textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -501,7 +507,8 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         const SizedBox(height: 6),
                         Text(
                           '有中文字幕时直接使用字幕，不调用 DeepSeek；没有中文字幕时，'
-                          '自动把日语原文发给 DeepSeek 做翻译和语法讲解。只发送文本，不发送音频。',
+                          '自动把日语原文发给 DeepSeek 做文本整理（补标点、纠正明显错字）、翻译和语法讲解。'
+                          '只发送文本，不发送音频。',
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -568,12 +575,26 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('无中文字幕时自动翻译'),
                                   subtitle: const Text(
-                                    '识别或日语字幕原文会发送给 DeepSeek 翻译',
+                                    '识别或日语字幕原文会发送给 DeepSeek 整理和翻译',
                                   ),
                                   value: _deepSeekAutoTranslate,
                                   onChanged: (value) => setState(
                                     () => _deepSeekAutoTranslate = value,
                                   ),
+                                ),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('自动纠正识别错字'),
+                                  subtitle: const Text(
+                                    '按语法和上下文整理 AI 语音识别文本，修正明显的同音错字；'
+                                    '会额外调用一次 DeepSeek',
+                                  ),
+                                  value: _deepSeekCorrectAsr,
+                                  onChanged: _deepSeekAutoTranslate
+                                      ? (value) => setState(
+                                          () => _deepSeekCorrectAsr = value,
+                                        )
+                                      : null,
                                 ),
                                 SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
@@ -708,7 +729,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                           '• 云端：只提取音频并发送到阿里云百炼，不发送 B 站 Cookie；'
                           '按音频时长计费（Qwen3-ASR-Flash 目前约 ¥0.00022/秒，以控制台为准）。\n'
                           '• 翻译：有中文字幕时直接使用字幕，不调用 DeepSeek；'
-                          '没有中文字幕且开启自动翻译时，日语原文会发送到 DeepSeek 做翻译和语法讲解。\n'
+                          '没有中文字幕且开启自动翻译时，日语原文会发送到 DeepSeek 做文本整理、翻译和语法讲解。\n'
                           '• 只在没有日语字幕时由你手动触发，不会自动识别。\n'
                           '• 只适合日语原声；中文音频不会转成日语。\n'
                           '• 识别结果可能有错字、漏词，会生成缓存避免重复识别。',
@@ -723,7 +744,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         if (_hasApiKey) const SizedBox(height: 10),
                         OutlinedButton(
                           onPressed: _clearCache,
-                          child: const Text('清除 AI 识别/翻译缓存'),
+                          child: const Text('清除 AI 识别/整理/翻译缓存'),
                         ),
                       ],
                     ),

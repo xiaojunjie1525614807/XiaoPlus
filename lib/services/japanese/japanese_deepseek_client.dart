@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:dio/dio.dart';
 
 /// Calls DeepSeek's OpenAI-compatible chat completions API for translation and
@@ -60,6 +61,43 @@ class JapaneseDeepSeekClient {
     );
   }
 
+  /// Organizes recognized text for study lines.
+  ///
+  /// It adds sentence punctuation and, when [correctErrors] is true, may repair
+  /// obvious ASR errors. Returns a map from input item index to the revised
+  /// Japanese text. Implausible rewrites are omitted.
+  Future<Map<int, String>> segment(
+    List<String> texts, {
+    bool correctErrors = false,
+    CancelToken? cancelToken,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final indexed = <int, String>{};
+    for (var i = 0; i < texts.length; i++) {
+      final text = texts[i].trim();
+      if (text.isNotEmpty) indexed[i] = text;
+    }
+    if (indexed.isEmpty) return const {};
+
+    final batches = _buildBatches(indexed);
+    final result = <int, String>{};
+    for (var i = 0; i < batches.length; i++) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const JapaneseDeepSeekCancelled();
+      }
+      final batch = batches[i];
+      result.addAll(
+        await _requestSegmentBatch(
+          batch,
+          correctErrors: correctErrors,
+          cancelToken: cancelToken,
+        ),
+      );
+      onProgress?.call(i + 1, batches.length);
+    }
+    return result;
+  }
+
   List<List<MapEntry<int, String>>> _buildBatches(
     Map<int, String> indexed,
   ) {
@@ -103,6 +141,97 @@ class JapaneseDeepSeekClient {
         '{"items":[{"id":0,"translation":"简体中文翻译"$grammarField}]}'
         ' id 必须与输入一致。';
 
+    final decoded = await _requestItems(
+      systemPrompt: systemPrompt,
+      items: items,
+      cancelToken: cancelToken,
+    );
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      throw const JapaneseDeepSeekException('DeepSeek 翻译结果格式不正确');
+    }
+    final translations = <int, String>{};
+    final grammarNotes = <int, String>{};
+    for (final item in rawItems) {
+      if (item is! Map) continue;
+      final rawId = item['id'];
+      final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+      if (id == null) continue;
+      final translation = item['translation']?.toString().trim() ?? '';
+      if (translation.isNotEmpty) translations[id] = translation;
+      final grammar =
+          (item['grammar'] ?? item['grammar_note'])?.toString().trim() ?? '';
+      if (grammar.isNotEmpty) grammarNotes[id] = grammar;
+    }
+    if (translations.isEmpty) {
+      throw const JapaneseDeepSeekException('DeepSeek 未返回可用翻译');
+    }
+    return JapaneseDeepSeekAnalysis(
+      translations: translations,
+      grammarNotes: grammarNotes,
+    );
+  }
+
+  Future<Map<int, String>> _requestSegmentBatch(
+    List<MapEntry<int, String>> entries, {
+    required bool correctErrors,
+    CancelToken? cancelToken,
+  }) async {
+    final expected = {
+      for (final entry in entries) entry.key: entry.value,
+    };
+    final items = [
+      for (final entry in entries)
+        <String, Object>{'id': entry.key, 'text': entry.value},
+    ];
+    final revisionPrompt = correctErrors
+        ? '同时根据语法和上下文修正明显的语音识别错误（同音错字、错用助词、明显不成立的词）。'
+              '拿不准的人名、专有名词、俚语和说话人特有的表达不要改；不要翻译，也不要为了通顺而大幅改写。'
+        : '不要改写、增删词语；语音识别可能有同音错误，也不要修正，只添加或调整标点。';
+    final systemPrompt =
+        '你是专业的日语字幕整理助手。用户提供的是日语语音识别文本，可能缺少标点，也可能有识别错误。'
+        '请补上自然的句末标点（。！？）和必要的逗号，'
+        '把连续的话切成适合字幕学习的自然句子。'
+        '$revisionPrompt'
+        '不要解释。'
+        '如果一段文字中有语义或语气已经完整结束的地方，就断成新句；不要只在整段末尾加一个句号。'
+        '只输出 JSON，不要输出 Markdown 代码块。格式：'
+        '{"items":[{"id":0,"text":"补好标点的日语"}]}，id 必须与输入一致。';
+
+    final decoded = await _requestItems(
+      systemPrompt: systemPrompt,
+      items: items,
+      cancelToken: cancelToken,
+    );
+    final rawItems = decoded['items'];
+    if (rawItems is! List) {
+      throw const JapaneseDeepSeekException('DeepSeek 分句结果格式不正确');
+    }
+    final result = <int, String>{};
+    for (final item in rawItems) {
+      if (item is! Map) continue;
+      final rawId = item['id'];
+      final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+      final text = item['text']?.toString().trim() ?? '';
+      final source = expected[id];
+      if (id == null || source == null || text.isEmpty) continue;
+      final plausible = correctErrors
+          ? JapaneseStudyTimeline.isPlausibleRevision(source, text)
+          : JapaneseStudyTimeline.punctuationFingerprint(text) ==
+                JapaneseStudyTimeline.punctuationFingerprint(source);
+      if (!plausible) {
+        continue;
+      }
+      result[id] = text;
+    }
+    return result;
+  }
+
+  Future<Map<String, dynamic>> _requestItems({
+    required String systemPrompt,
+    required List<Map<String, Object>> items,
+    CancelToken? cancelToken,
+  }) async {
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
       if (cancelToken?.isCancelled ?? false) {
@@ -133,7 +262,7 @@ class JapaneseDeepSeekClient {
           ),
           cancelToken: cancelToken,
         );
-        return _parseResponse(response.data);
+        return _decodeResponse(response.data);
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel ||
             (cancelToken?.isCancelled ?? false)) {
@@ -150,7 +279,7 @@ class JapaneseDeepSeekClient {
           rethrow;
         }
       } catch (e) {
-        throw JapaneseDeepSeekException('DeepSeek 翻译失败：$e');
+        throw JapaneseDeepSeekException('DeepSeek 请求失败：$e');
       }
       await Future<void>.delayed(
         Duration(milliseconds: 500 * (1 << attempt)),
@@ -158,12 +287,15 @@ class JapaneseDeepSeekClient {
     }
     throw lastError is JapaneseDeepSeekException
         ? lastError
-        : const JapaneseDeepSeekException('DeepSeek 翻译失败');
+        : const JapaneseDeepSeekException('DeepSeek 请求失败');
   }
 
-  JapaneseDeepSeekAnalysis _parseResponse(Object? data) {
+  Map<String, dynamic> _decodeResponse(Object? data) {
     if (data is! Map) {
-      throw const JapaneseDeepSeekException('无法解析 DeepSeek 响应');
+      throw const JapaneseDeepSeekException(
+        '无法解析 DeepSeek 响应',
+        retryable: true,
+      );
     }
     final choices = data['choices'];
     if (choices is! List || choices.isEmpty) {
@@ -174,13 +306,19 @@ class JapaneseDeepSeekClient {
     }
     final first = choices.first;
     if (first is! Map) {
-      throw const JapaneseDeepSeekException('无法解析 DeepSeek 响应');
+      throw const JapaneseDeepSeekException(
+        '无法解析 DeepSeek 响应',
+        retryable: true,
+      );
     }
     final message = first['message'];
     final content = message is Map ? message['content'] : null;
     final raw = _extractText(content);
     if (raw.isEmpty) {
-      throw const JapaneseDeepSeekException('DeepSeek 返回了空文本');
+      throw const JapaneseDeepSeekException(
+        'DeepSeek 返回了空文本',
+        retryable: true,
+      );
     }
 
     var jsonText = raw.trim();
@@ -191,42 +329,28 @@ class JapaneseDeepSeekClient {
     final start = jsonText.indexOf('{');
     final end = jsonText.lastIndexOf('}');
     if (start < 0 || end <= start) {
-      throw const JapaneseDeepSeekException('无法解析 DeepSeek 翻译结果');
+      throw const JapaneseDeepSeekException(
+        'DeepSeek 未返回 JSON 结果',
+        retryable: true,
+      );
     }
 
     Object? decoded;
     try {
       decoded = jsonDecode(jsonText.substring(start, end + 1));
     } catch (_) {
-      throw const JapaneseDeepSeekException('无法解析 DeepSeek 翻译结果');
+      throw const JapaneseDeepSeekException(
+        '无法解析 DeepSeek 返回结果',
+        retryable: true,
+      );
     }
     if (decoded is! Map) {
-      throw const JapaneseDeepSeekException('无法解析 DeepSeek 翻译结果');
+      throw const JapaneseDeepSeekException(
+        '无法解析 DeepSeek 返回结果',
+        retryable: true,
+      );
     }
-    final items = decoded['items'];
-    if (items is! List) {
-      throw const JapaneseDeepSeekException('DeepSeek 翻译结果格式不正确');
-    }
-    final translations = <int, String>{};
-    final grammarNotes = <int, String>{};
-    for (final item in items) {
-      if (item is! Map) continue;
-      final rawId = item['id'];
-      final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-      if (id == null) continue;
-      final translation = item['translation']?.toString().trim() ?? '';
-      if (translation.isNotEmpty) translations[id] = translation;
-      final grammar =
-          (item['grammar'] ?? item['grammar_note'])?.toString().trim() ?? '';
-      if (grammar.isNotEmpty) grammarNotes[id] = grammar;
-    }
-    if (translations.isEmpty) {
-      throw const JapaneseDeepSeekException('DeepSeek 未返回可用翻译');
-    }
-    return JapaneseDeepSeekAnalysis(
-      translations: translations,
-      grammarNotes: grammarNotes,
-    );
+    return Map<String, dynamic>.from(decoded);
   }
 
   static String _extractText(Object? content) {

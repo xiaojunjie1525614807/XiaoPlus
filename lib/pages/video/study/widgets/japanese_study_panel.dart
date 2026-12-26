@@ -53,8 +53,9 @@ class _StudyHeader extends StatelessWidget {
     return Obx(() {
       final jp = controller.japaneseTrack.value;
       final zh = controller.chineseTrack.value;
+      final aiSourceCleaned = controller.aiSourceCleaned.value;
       final jpLabel = controller.usingAsr.value
-          ? 'AI 语音识别'
+          ? (aiSourceCleaned ? 'AI 语音识别（已整理）' : 'AI 语音识别')
           : jp?.lanDoc ?? jp?.lan ?? '日语';
       final translationSource =
           controller.translationSourceLabel.value ??
@@ -279,7 +280,7 @@ class _StudyContentState extends State<_StudyContent> {
         index: () => currentIndex,
         scrollController: _scrollController,
         alignment: .32,
-        duration: (_) => const Duration(milliseconds: 280),
+        duration: (_) => const Duration(milliseconds: 160),
         curve: (_) => Curves.easeOutCubic,
       );
     });

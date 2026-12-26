@@ -114,7 +114,6 @@ class _JapaneseTokenView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final readingHeight = dense ? 12.0 : 14.0;
     final romajiHeight = dense ? 11.0 : 13.0;
     final posHeight = dense ? 11.0 : 13.0;
@@ -129,10 +128,8 @@ class _JapaneseTokenView extends StatelessWidget {
         : '';
     final horizontalPadding = token.isSymbol ? 2.0 : (dense ? 3.0 : 4.0);
     final active = highlighted && !token.isSymbol;
-    final annotationColor = active
-        ? scheme.onPrimary.withValues(alpha: .92)
-        : secondary;
-    final activeBackground = active ? scheme.primary : backgroundColor;
+    final annotationColor = secondary;
+    final activeBackground = active ? const Color(0xFFFFC857) : backgroundColor;
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -169,7 +166,7 @@ class _JapaneseTokenView extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
-                color: active ? scheme.onPrimary : foreground,
+                color: active ? const Color(0xFF1B1B1B) : foreground,
                 fontSize: surfaceSize,
                 fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 height: 1.25,

@@ -10,17 +10,20 @@ class JapaneseDeepSeekConfig {
     required this.apiKey,
     this.autoTranslate = true,
     this.grammarEnabled = true,
+    this.correctAsrErrors = true,
   });
 
   static const String defaultBaseUrl = 'https://api.deepseek.com';
   static const String defaultModel = 'deepseek-chat';
   static const String promptVersion = 'deepseek-ja-v1';
+  static const String segmentationPromptVersion = 'deepseek-ja-format-v2';
 
   final String baseUrl;
   final String model;
   final String apiKey;
   final bool autoTranslate;
   final bool grammarEnabled;
+  final bool correctAsrErrors;
 
   bool get isConfigured =>
       apiKey.isNotEmpty && baseUrl.isNotEmpty && model.isNotEmpty;
@@ -113,6 +116,12 @@ abstract final class JapaneseDeepSeekSettings {
             defaultValue: true,
           ) as bool? ??
           true,
+      correctAsrErrors:
+          GStorage.setting.get(
+            SettingBoxKey.japaneseDeepSeekCorrectAsr,
+            defaultValue: true,
+          ) as bool? ??
+          true,
     );
   }
 
@@ -122,6 +131,7 @@ abstract final class JapaneseDeepSeekSettings {
     String? apiKey,
     required bool autoTranslate,
     required bool grammarEnabled,
+    required bool correctAsrErrors,
   }) async {
     final normalizedBaseUrl = JapaneseDeepSeekConfig.normalizeBaseUrl(baseUrl);
     final trimmedModel = model.trim();
@@ -132,6 +142,7 @@ abstract final class JapaneseDeepSeekSettings {
           : trimmedModel,
       SettingBoxKey.japaneseDeepSeekAutoTranslate: autoTranslate,
       SettingBoxKey.japaneseDeepSeekGrammar: grammarEnabled,
+      SettingBoxKey.japaneseDeepSeekCorrectAsr: correctAsrErrors,
     });
     final key = apiKey?.trim();
     if (key != null && key.isNotEmpty) {

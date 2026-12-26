@@ -12,10 +12,32 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_punctuation_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+Future<HttpServer> _startDeepSeekServer(String content) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((request) async {
+    await request.drain<void>();
+    request.response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType.json
+      ..write(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': content},
+            },
+          ],
+        }),
+      );
+    await request.response.close();
+  });
+  return server;
+}
 
 void main() {
   group('ASR engine resolution', () {
@@ -201,6 +223,79 @@ void main() {
         {'id': 0, 'text': 'こんにちは'},
         {'id': 1, 'text': '世界'},
       ]);
+    });
+  });
+
+  group('DeepSeek ASR text organization', () {
+    JapaneseDeepSeekConfig config(String baseUrl) => JapaneseDeepSeekConfig(
+      baseUrl: baseUrl,
+      model: 'deepseek-chat',
+      apiKey: 'test-key',
+    );
+
+    Future<Map<int, String>> organize(
+      String responseText, {
+      required String source,
+      bool correctErrors = false,
+    }) async {
+      final server = await _startDeepSeekServer(
+        jsonEncode({
+          'items': [
+            {'id': 0, 'text': responseText},
+          ],
+        }),
+      );
+      addTearDown(() => server.close(force: true));
+      return JapaneseDeepSeekClient(
+        config('http://127.0.0.1:${server.port}'),
+        dio: Dio(),
+      ).segment(
+        [source],
+        correctErrors: correctErrors,
+      );
+    }
+
+    const source = 'バカだった野経よりいい並びだな';
+
+    test('adds punctuation when only punctuation is allowed', () async {
+      final result = await organize(
+        'バカだった。野経よりいい並びだな。',
+        source: source,
+      );
+      expect(result[0], 'バカだった。野経よりいい並びだな。');
+    });
+
+    test('accepts an obvious ASR correction when enabled', () async {
+      final result = await organize(
+        'バカだった。夜景よりいい並びだな。',
+        source: source,
+        correctErrors: true,
+      );
+      expect(result[0], 'バカだった。夜景よりいい並びだな。');
+    });
+
+    test('rejects word changes when correction is disabled', () async {
+      final result = await organize(
+        'バカだった。夜景よりいい並びだな。',
+        source: source,
+      );
+      expect(result, isEmpty);
+    });
+
+    test('rejects a translation or unrelated rewrite', () async {
+      final translated = await organize(
+        '真是笨蛋。夜景比这更好。',
+        source: source,
+        correctErrors: true,
+      );
+      expect(translated, isEmpty);
+
+      final unrelated = await organize(
+        'これは全然違う文章です。',
+        source: source,
+        correctErrors: true,
+      );
+      expect(unrelated, isEmpty);
     });
   });
 
@@ -522,6 +617,23 @@ void main() {
       expect(aiLoaded!.translations[0], '测试');
       expect(aiLoaded.grammarNotes[0], '语法');
       expect(await JapaneseStudyAiCache.clearAll(), 1);
+
+      final punctuationKey = JapaneseStudyPunctuationCache.cacheKey(
+        cues: aiCues,
+        model: 'deepseek-chat',
+        correctErrors: true,
+      );
+      expect(await JapaneseStudyPunctuationCache.load(punctuationKey), isNull);
+      await JapaneseStudyPunctuationCache.save(
+        key: punctuationKey,
+        model: 'deepseek-chat',
+        punctuations: const {0: 'テスト。'},
+      );
+      final punctuationLoaded = await JapaneseStudyPunctuationCache.load(
+        punctuationKey,
+      );
+      expect(punctuationLoaded?[0], 'テスト。');
+      expect(await JapaneseStudyPunctuationCache.clearAll(), 1);
     });
   });
 }

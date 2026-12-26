@@ -79,6 +79,59 @@ void main() {
     });
   });
 
+  group('AI text organization', () {
+    test('flags long cues without any sentence-ending punctuation', () {
+      expect(
+        JapaneseStudyTimeline.needsPunctuation(
+          'バカだった野経よりいい並びだなこの目にあらがえない',
+        ),
+        isTrue,
+      );
+      expect(
+        JapaneseStudyTimeline.needsPunctuation('バカだった。'),
+        isFalse,
+      );
+      expect(JapaneseStudyTimeline.needsPunctuation('短い'), isFalse);
+    });
+
+    test('accepts a punctuation-only revision', () {
+      expect(
+        JapaneseStudyTimeline.isPlausibleRevision(
+          'バカだった野経よりいい並びだな',
+          'バカだった。野経よりいい並びだな。',
+        ),
+        isTrue,
+      );
+    });
+
+    test('accepts an obvious ASR word correction', () {
+      expect(
+        JapaneseStudyTimeline.isPlausibleRevision(
+          'バカだった野経よりいい並びだな',
+          'バカだった。夜景よりいい並びだな。',
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects a translation or a large rewrite', () {
+      expect(
+        JapaneseStudyTimeline.isPlausibleRevision(
+          'バカだった野経よりいい並びだな',
+          '真是笨蛋，夜景比这更好。',
+        ),
+        isFalse,
+      );
+      expect(
+        JapaneseStudyTimeline.isPlausibleRevision(
+          'バカだった野経よりいい並びだな',
+          'これは全然違う文章です',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('token highlighting', () {
     final line = JapaneseStudyLine(
       start: Duration.zero,

@@ -14,6 +14,7 @@ import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_morph_analyzer.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_punctuation_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
@@ -40,6 +41,9 @@ class JapaneseStudyController extends GetxController {
 
   /// Whether the current lines came from ASR instead of a subtitle track.
   final RxBool usingAsr = false.obs;
+
+  /// Whether DeepSeek added punctuation to and/or corrected the ASR text.
+  final RxBool aiSourceCleaned = false.obs;
 
   /// ASR engine used for the current run; null when a subtitle track/cache is
   /// being used.
@@ -215,13 +219,13 @@ class JapaneseStudyController extends GetxController {
     final content = isLocal
         ? '当前视频没有日语字幕。\n\n'
               '将使用手机本地的 Moonshine 日语模型识别，音频不会发送到云端。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做翻译和语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做文本整理、翻译和语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '每次开始识别都会加载本地模型，期间请保持 App 在前台。'
         : '当前视频没有日语字幕。\n\n'
               '将提取音频并发送到阿里云百炼进行语音识别。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做翻译和语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做文本整理、翻译和语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '$costHint';
@@ -260,6 +264,7 @@ class JapaneseStudyController extends GetxController {
     progress.value = 0;
     total.value = 0;
     translationSourceLabel.value = null;
+    aiSourceCleaned.value = false;
     status.value = '正在准备…';
     _stopPositionTimer();
 
@@ -308,6 +313,10 @@ class JapaneseStudyController extends GetxController {
           translations = const {};
         }
       } else {
+        sourceCues = await _organizeWithDeepSeek(sourceCues, runId);
+        if (!_isCurrent(runId)) return;
+        sourceCues = JapaneseStudyTimeline.splitCues(sourceCues);
+        if (!_isCurrent(runId)) return;
         final aiResult = await _translateWithDeepSeek(sourceCues, runId);
         if (!_isCurrent(runId)) return;
         translations = aiResult.translations;
@@ -357,6 +366,110 @@ class JapaneseStudyController extends GetxController {
       lines.value = null;
       _stopPositionTimer();
     }
+  }
+
+  Future<List<JapaneseSubtitleCue>> _organizeWithDeepSeek(
+    List<JapaneseSubtitleCue> sourceCues,
+    int runId,
+  ) async {
+    final JapaneseDeepSeekConfig config;
+    try {
+      config = await JapaneseDeepSeekSettings.load();
+    } catch (_) {
+      return sourceCues;
+    }
+    if (!_isCurrent(runId)) return sourceCues;
+    if (!config.autoTranslate || !config.isConfigured) return sourceCues;
+
+    final correctErrors = usingAsr.value && config.correctAsrErrors;
+    final selected = <int>[];
+    for (var i = 0; i < sourceCues.length; i++) {
+      if (correctErrors ||
+          JapaneseStudyTimeline.needsPunctuation(sourceCues[i].text)) {
+        selected.add(i);
+      }
+    }
+    if (selected.isEmpty) return sourceCues;
+
+    final cacheKey = JapaneseStudyPunctuationCache.cacheKey(
+      cues: sourceCues,
+      model: config.model,
+      correctErrors: correctErrors,
+    );
+    final cached =
+        await JapaneseStudyPunctuationCache.load(cacheKey) ??
+        const <int, String>{};
+    if (!_isCurrent(runId)) return sourceCues;
+    final result = Map<int, String>.from(cached);
+    final missing = [
+      for (final index in selected)
+        if (!result.containsKey(index)) index,
+    ];
+    if (missing.isNotEmpty) {
+      final token = CancelToken();
+      _translationCancelToken = token;
+      final action = correctErrors ? '整理日语文本' : '自动分句';
+      if (_isCurrent(runId)) status.value = '正在用 DeepSeek $action…';
+      try {
+        final punctuated = await JapaneseDeepSeekClient(config).segment(
+          [for (final index in missing) sourceCues[index].text],
+          correctErrors: correctErrors,
+          cancelToken: token,
+          onProgress: (done, total) {
+            if (_isCurrent(runId)) {
+              status.value = '正在用 DeepSeek $action（$done/$total）…';
+            }
+          },
+        );
+        for (var i = 0; i < missing.length; i++) {
+          final text = punctuated[i]?.trim() ?? '';
+          if (text.isNotEmpty) result[missing[i]] = text;
+        }
+        try {
+          if (result.isNotEmpty) {
+            await JapaneseStudyPunctuationCache.save(
+              key: cacheKey,
+              model: config.model,
+              punctuations: result,
+            );
+          }
+        } catch (_) {
+          // A cache write failure must not discard successful segmentation.
+        }
+      } on JapaneseDeepSeekCancelled {
+        if (token.isCancelled || !_isCurrent(runId)) {
+          throw const JapaneseAsrCancelled();
+        }
+      } on JapaneseDeepSeekException catch (e) {
+        if (token.isCancelled || !_isCurrent(runId)) {
+          throw const JapaneseAsrCancelled();
+        }
+        SmartDialog.showToast('$action失败，先按原文显示：${e.message}');
+      } catch (e) {
+        if (token.isCancelled || !_isCurrent(runId)) {
+          throw const JapaneseAsrCancelled();
+        }
+        SmartDialog.showToast('$action失败，先按原文显示：$e');
+      } finally {
+        if (identical(_translationCancelToken, token)) {
+          _translationCancelToken = null;
+        }
+      }
+    }
+    if (!_isCurrent(runId)) return sourceCues;
+    if (result.isEmpty) return sourceCues;
+    if (usingAsr.value) aiSourceCleaned.value = true;
+    return [
+      for (var i = 0; i < sourceCues.length; i++)
+        if (result[i] case final text?)
+          JapaneseSubtitleCue(
+            start: sourceCues[i].start,
+            end: sourceCues[i].end,
+            text: text,
+          )
+        else
+          sourceCues[i],
+    ];
   }
 
   Future<JapaneseDeepSeekAnalysis> _translateWithDeepSeek(
@@ -570,6 +683,7 @@ class JapaneseStudyController extends GetxController {
     lines.value = null;
     currentIndex.value = -1;
     currentTokenIndex.value = -1;
+    aiSourceCleaned.value = false;
     progress.value = 0;
     total.value = 0;
     japaneseTrack.value = null;
@@ -590,7 +704,7 @@ class JapaneseStudyController extends GetxController {
   void _startPositionTimer() {
     _stopPositionTimer();
     _refreshPositionFromPlayer();
-    _positionTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 60), (_) {
       if (!enabled.value || lines.value == null) return;
       _refreshPositionFromPlayer();
     });
