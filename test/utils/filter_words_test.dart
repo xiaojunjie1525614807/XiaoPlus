@@ -32,6 +32,12 @@ void main() {
         '翻车',
         '爱国',
         '盘',
+        '旭',
+        '军',
+        '鬼子',
+        '汉奸',
+        '汉j',
+        '汉jian',
       ]) {
         expect(
           regex.hasMatch('前缀 $word 后缀'),
