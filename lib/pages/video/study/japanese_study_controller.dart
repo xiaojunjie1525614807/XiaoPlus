@@ -13,6 +13,7 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_morph_analyzer.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
@@ -33,6 +34,7 @@ class JapaneseStudyController extends GetxController {
   final RxnString status = RxnString();
   final Rxn<List<JapaneseStudyLine>> lines = Rxn<List<JapaneseStudyLine>>();
   final RxInt currentIndex = (-1).obs;
+  final RxInt currentTokenIndex = (-1).obs;
   final RxInt progress = 0.obs;
   final RxInt total = 0.obs;
 
@@ -53,7 +55,7 @@ class JapaneseStudyController extends GetxController {
   final RxBool showTranslation = true.obs;
   final RxBool showGrammar = true.obs;
 
-  Worker? _positionWorker;
+  Timer? _positionTimer;
   final JapaneseAsrService _asrService = JapaneseAsrService();
   JapaneseAsrCancelToken? _asrCancelToken;
   CancelToken? _translationCancelToken;
@@ -67,15 +69,6 @@ class JapaneseStudyController extends GetxController {
             null
         ? 'AI 识别日语字幕'
         : '日语学习模式';
-  }
-
-  @override
-  void onInit() {
-    super.onInit();
-    _positionWorker = ever<int>(
-      _video.plPlayerController.position,
-      _onPosition,
-    );
   }
 
   Future<void> start() async {
@@ -263,13 +256,15 @@ class JapaneseStudyController extends GetxController {
     error.value = null;
     lines.value = null;
     currentIndex.value = -1;
+    currentTokenIndex.value = -1;
     progress.value = 0;
     total.value = 0;
     translationSourceLabel.value = null;
     status.value = '正在准备…';
+    _stopPositionTimer();
 
     try {
-      final List<JapaneseSubtitleCue> sourceCues;
+      List<JapaneseSubtitleCue> sourceCues;
       if (usingAsr.value) {
         sourceCues = await _loadAsrCues(runId);
       } else {
@@ -283,15 +278,26 @@ class JapaneseStudyController extends GetxController {
         throw const FormatException('日语字幕为空');
       }
 
+      final zh = chineseTrack.value;
+      final splitSource = zh == null || usingAsr.value;
+      if (splitSource) {
+        sourceCues = JapaneseStudyTimeline.splitCues(sourceCues);
+        if (!_isCurrent(runId)) return;
+      }
+
       var translations = const <int, String>{};
       var grammarNotes = const <int, String>{};
-      final zh = chineseTrack.value;
       if (zh != null) {
         translationSourceLabel.value = zh.lanDoc ?? zh.lan;
         status.value = '正在加载中文字幕…';
         try {
-          final translationCues = await JapaneseSubtitleService.loadCues(zh);
+          final rawTranslationCues = await JapaneseSubtitleService.loadCues(
+            zh,
+          );
           if (!_isCurrent(runId)) return;
+          final translationCues = usingAsr.value
+              ? JapaneseStudyTimeline.splitCues(rawTranslationCues)
+              : rawTranslationCues;
           translations = JapaneseSubtitleService.alignTranslations(
             source: sourceCues,
             translation: translationCues,
@@ -342,13 +348,14 @@ class JapaneseStudyController extends GetxController {
       status.value = null;
       loading.value = false;
       lines.value = result;
-      _onPosition(_video.plPlayerController.position.value);
+      _startPositionTimer();
     } catch (e) {
       if (!_isCurrent(runId)) return;
       loading.value = false;
       status.value = null;
       error.value = _describeError(e);
       lines.value = null;
+      _stopPositionTimer();
     }
   }
 
@@ -562,10 +569,12 @@ class JapaneseStudyController extends GetxController {
     error.value = null;
     lines.value = null;
     currentIndex.value = -1;
+    currentTokenIndex.value = -1;
     progress.value = 0;
     total.value = 0;
     japaneseTrack.value = null;
     chineseTrack.value = null;
+    _stopPositionTimer();
   }
 
   void onVideoChanged() {
@@ -578,17 +587,49 @@ class JapaneseStudyController extends GetxController {
     _video.plPlayerController.seekTo(list[index].start);
   }
 
-  void _onPosition(int seconds) {
+  void _startPositionTimer() {
+    _stopPositionTimer();
+    _refreshPositionFromPlayer();
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!enabled.value || lines.value == null) return;
+      _refreshPositionFromPlayer();
+    });
+  }
+
+  void _stopPositionTimer() {
+    _positionTimer?.cancel();
+    _positionTimer = null;
+  }
+
+  void _refreshPositionFromPlayer() {
+    final player = _video.plPlayerController;
+    final precise = player.positionInMilliseconds;
+    final fallback = player.position.value * 1000;
+    final milliseconds = precise > 0 ? precise : fallback;
+    _updatePosition(Duration(milliseconds: milliseconds));
+  }
+
+  void _updatePosition(Duration position) {
     final list = lines.value;
     if (list == null || list.isEmpty) {
       if (currentIndex.value != -1) currentIndex.value = -1;
+      if (currentTokenIndex.value != -1) currentTokenIndex.value = -1;
       return;
     }
     final index = JapaneseSubtitleService.lineIndexAt(
       list,
-      Duration(seconds: seconds),
+      position,
     );
     if (index != currentIndex.value) currentIndex.value = index;
+    final tokenIndex = index >= 0 && index < list.length
+        ? JapaneseStudyTimeline.tokenIndexAt(
+            line: list[index],
+            position: position,
+          )
+        : -1;
+    if (tokenIndex != currentTokenIndex.value) {
+      currentTokenIndex.value = tokenIndex;
+    }
   }
 
   static String _describeError(Object error) {
@@ -622,8 +663,7 @@ class JapaneseStudyController extends GetxController {
     _translationCancelToken = null;
     translationToken?.cancel('cancelled');
     _runId++;
-    _positionWorker?.dispose();
-    _positionWorker = null;
+    _stopPositionTimer();
     super.onClose();
   }
 }

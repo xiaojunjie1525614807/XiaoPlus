@@ -56,9 +56,12 @@ class _StudyHeader extends StatelessWidget {
       final jpLabel = controller.usingAsr.value
           ? 'AI 语音识别'
           : jp?.lanDoc ?? jp?.lan ?? '日语';
-      final zhLabel =
+      final translationSource =
           controller.translationSourceLabel.value ??
           (zh == null ? '未找到中文字幕' : (zh.lanDoc ?? zh.lan));
+      final zhLabel = controller.showTranslation.value
+          ? translationSource
+          : '已隐藏（点“翻译”显示）';
       return DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surface,
@@ -272,10 +275,12 @@ class _StudyContentState extends State<_StudyContent> {
           !_listController.isAttached) {
         return;
       }
-      _listController.jumpToItem(
-        index: currentIndex,
+      _listController.animateToItem(
+        index: () => currentIndex,
         scrollController: _scrollController,
         alignment: .32,
+        duration: (_) => const Duration(milliseconds: 280),
+        curve: (_) => Curves.easeOutCubic,
       );
     });
   }
@@ -312,6 +317,9 @@ class _StudyContentState extends State<_StudyContent> {
                     key: ValueKey(index),
                     line: line,
                     highlighted: index == currentIndex,
+                    liveTokenIndex: index == currentIndex
+                        ? controller.currentTokenIndex
+                        : null,
                     showFurigana: showFurigana,
                     showRomaji: showRomaji,
                     showPosColors: showPosColors,
@@ -396,12 +404,14 @@ class _StudyToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? scheme.secondaryContainer : Colors.transparent,
+    final material = Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: .18)
+          : Colors.transparent,
       shape: StadiumBorder(
         side: BorderSide(
           color: selected
-              ? scheme.secondary.withValues(alpha: .55)
+              ? scheme.primary.withValues(alpha: .8)
               : scheme.outlineVariant.withValues(alpha: .8),
         ),
       ),
@@ -409,19 +419,35 @@ class _StudyToggle extends StatelessWidget {
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 3),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: material,
     );
   }
 }
@@ -508,6 +534,7 @@ class JapaneseStudyOverlay extends StatelessWidget {
             child: JapaneseStudyLineView(
               line: lines[index],
               highlighted: false,
+              liveTokenIndex: controller.currentTokenIndex,
               showFurigana: controller.showFurigana.value,
               showRomaji: controller.showRomaji.value,
               showPosColors: controller.showPosColors.value,

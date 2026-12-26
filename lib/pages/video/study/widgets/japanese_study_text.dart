@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/video/study/japanese_study.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Color coding for the major Japanese part-of-speech classes.
@@ -42,6 +43,7 @@ class JapaneseTokenWrap extends StatelessWidget {
     this.secondaryColor,
     this.onVideo = false,
     this.dense = false,
+    this.highlightedTokenIndex,
   });
 
   final List<JapaneseToken> tokens;
@@ -52,6 +54,7 @@ class JapaneseTokenWrap extends StatelessWidget {
   final Color? secondaryColor;
   final bool onVideo;
   final bool dense;
+  final int? highlightedTokenIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -63,12 +66,13 @@ class JapaneseTokenWrap extends StatelessWidget {
       runSpacing: dense ? 3 : 7,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final token in tokens)
+        for (var i = 0; i < tokens.length; i++)
           _JapaneseTokenView(
-            token: token,
+            token: tokens[i],
+            highlighted: i == highlightedTokenIndex,
             backgroundColor: showPosColors
                 ? JapanesePosColors.background(
-                    token.partOfSpeech,
+                    tokens[i].partOfSpeech,
                     scheme.brightness,
                     onVideo: onVideo,
                   )
@@ -88,6 +92,7 @@ class JapaneseTokenWrap extends StatelessWidget {
 class _JapaneseTokenView extends StatelessWidget {
   const _JapaneseTokenView({
     required this.token,
+    required this.highlighted,
     required this.backgroundColor,
     required this.showFurigana,
     required this.showRomaji,
@@ -98,6 +103,7 @@ class _JapaneseTokenView extends StatelessWidget {
   });
 
   final JapaneseToken token;
+  final bool highlighted;
   final Color? backgroundColor;
   final bool showFurigana;
   final bool showRomaji;
@@ -108,6 +114,7 @@ class _JapaneseTokenView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final readingHeight = dense ? 12.0 : 14.0;
     final romajiHeight = dense ? 11.0 : 13.0;
     final posHeight = dense ? 11.0 : 13.0;
@@ -121,6 +128,11 @@ class _JapaneseTokenView extends StatelessWidget {
         ? token.partOfSpeechShortLabel
         : '';
     final horizontalPadding = token.isSymbol ? 2.0 : (dense ? 3.0 : 4.0);
+    final active = highlighted && !token.isSymbol;
+    final annotationColor = active
+        ? scheme.onPrimary.withValues(alpha: .92)
+        : secondary;
+    final activeBackground = active ? scheme.primary : backgroundColor;
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -136,7 +148,7 @@ class _JapaneseTokenView extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     style: TextStyle(
-                      color: secondary,
+                      color: annotationColor,
                       fontSize: readingSize,
                       height: 1.1,
                     ),
@@ -144,7 +156,7 @@ class _JapaneseTokenView extends StatelessWidget {
           ),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: backgroundColor,
+            color: activeBackground,
             borderRadius: BorderRadius.circular(4),
           ),
           child: Padding(
@@ -157,9 +169,9 @@ class _JapaneseTokenView extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
-                color: foreground,
+                color: active ? scheme.onPrimary : foreground,
                 fontSize: surfaceSize,
-                fontWeight: FontWeight.w500,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 height: 1.25,
               ),
             ),
@@ -176,7 +188,7 @@ class _JapaneseTokenView extends StatelessWidget {
                     softWrap: false,
                     overflow: TextOverflow.fade,
                     style: TextStyle(
-                      color: secondary,
+                      color: annotationColor,
                       fontSize: romajiSize,
                       height: 1.1,
                     ),
@@ -190,7 +202,7 @@ class _JapaneseTokenView extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
-                color: secondary,
+                color: annotationColor,
                 fontSize: posSize,
                 fontWeight: FontWeight.w600,
                 height: 1.05,
@@ -235,6 +247,7 @@ class JapaneseStudyLineView extends StatelessWidget {
     this.showGrammar = false,
     this.dense = false,
     this.onVideo = false,
+    this.liveTokenIndex,
     this.showTime = true,
     this.onTap,
     this.backgroundColor,
@@ -252,6 +265,7 @@ class JapaneseStudyLineView extends StatelessWidget {
   final bool showGrammar;
   final bool dense;
   final bool onVideo;
+  final RxInt? liveTokenIndex;
   final bool showTime;
   final VoidCallback? onTap;
   final Color? backgroundColor;
@@ -280,6 +294,19 @@ class JapaneseStudyLineView extends StatelessWidget {
     final grammarNote = line.grammarNote;
     final showLineGrammar =
         showGrammar && grammarNote != null && grammarNote.isNotEmpty;
+    final tokens = line.tokens;
+    final liveIndex = liveTokenIndex;
+    Widget buildTokens(int? activeIndex) => JapaneseTokenWrap(
+      tokens: tokens,
+      showFurigana: showFurigana,
+      showRomaji: showRomaji,
+      showPosColors: showPosColors,
+      foregroundColor: foreground,
+      secondaryColor: secondary,
+      onVideo: onVideo,
+      dense: dense,
+      highlightedTokenIndex: activeIndex,
+    );
 
     return Material(
       color: cardColor,
@@ -315,16 +342,9 @@ class JapaneseStudyLineView extends StatelessWidget {
                   ),
                 ),
               if (line.tokens.isNotEmpty)
-                JapaneseTokenWrap(
-                  tokens: line.tokens,
-                  showFurigana: showFurigana,
-                  showRomaji: showRomaji,
-                  showPosColors: showPosColors,
-                  foregroundColor: foreground,
-                  secondaryColor: secondary,
-                  onVideo: onVideo,
-                  dense: dense,
-                )
+                liveIndex == null
+                    ? buildTokens(null)
+                    : Obx(() => buildTokens(liveIndex.value))
               else
                 Text(
                   line.text,
