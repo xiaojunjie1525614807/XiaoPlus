@@ -104,7 +104,7 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '过滤器也应用于详情页相关视频',
-    subtitle: '控制时长、播放量、点赞率过滤；强制关键词（标题、UP名）始终生效',
+    subtitle: '控制时长、播放量、点赞率过滤；强制关键词（标题、UP名）始终生效；相关视频只检查前 5 条，后面全部隐藏',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
     defaultVal: true,
@@ -112,7 +112,7 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '相关视频按 tag 过滤',
-    subtitle: '开启后每个详情页会额外请求相关视频标签（约最多 40 次，带缓存）；关闭后只按标题、UP主过滤',
+    subtitle: '开启后只检查前 5 条相关视频的标签（带缓存）；关闭后只按标题、UP主过滤',
     leading: const Icon(Icons.tag_outlined),
     setKey: SettingBoxKey.enableRelatedTagFilter,
     defaultVal: true,

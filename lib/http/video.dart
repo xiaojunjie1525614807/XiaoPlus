@@ -412,8 +412,10 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       final items = (res.data['data'] as List?)
-          ?.whereNotBlocked((e) => e['owner']?['mid'])
+          // 只检查接口返回的前 5 条，第 6 条起完全不处理、不展示。
+          ?.take(5)
           .map((i) => HotVideoItemModel.fromJson(i))
+          .where((i) => !GlobalData().blackMids.contains(i.owner.mid))
           .where(
             (i) =>
                 !RecommendFilter.filterKeyword(i) &&
