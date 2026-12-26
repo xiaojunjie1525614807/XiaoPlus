@@ -53,9 +53,8 @@ class _StudyHeader extends StatelessWidget {
     return Obx(() {
       final jp = controller.japaneseTrack.value;
       final zh = controller.chineseTrack.value;
-      final aiSourceCleaned = controller.aiSourceCleaned.value;
       final jpLabel = controller.usingAsr.value
-          ? (aiSourceCleaned ? 'AI 语音识别（已整理）' : 'AI 语音识别')
+          ? 'AI 语音识别'
           : jp?.lanDoc ?? jp?.lan ?? '日语';
       final translationSource =
           controller.translationSourceLabel.value ??

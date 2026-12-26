@@ -208,8 +208,7 @@ abstract final class SettingBoxKey {
   static const String japaneseDeepSeekBaseUrl = 'japaneseDeepSeekBaseUrl',
       japaneseDeepSeekModel = 'japaneseDeepSeekModel',
       japaneseDeepSeekAutoTranslate = 'japaneseDeepSeekAutoTranslate',
-      japaneseDeepSeekGrammar = 'japaneseDeepSeekGrammar',
-      japaneseDeepSeekCorrectAsr = 'japaneseDeepSeekCorrectAsr';
+      japaneseDeepSeekGrammar = 'japaneseDeepSeekGrammar';
 
   static const String webdavUri = 'webdavUri',
       webdavUsername = 'webdavUsername',

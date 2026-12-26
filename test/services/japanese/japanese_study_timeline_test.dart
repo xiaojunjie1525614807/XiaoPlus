@@ -79,56 +79,49 @@ void main() {
     });
   });
 
-  group('AI text organization', () {
+  group('AI sentence boundaries', () {
     test('flags long cues without any sentence-ending punctuation', () {
       expect(
-        JapaneseStudyTimeline.needsPunctuation(
+        JapaneseStudyTimeline.needsSegmentation(
           'バカだった野経よりいい並びだなこの目にあらがえない',
         ),
         isTrue,
       );
       expect(
-        JapaneseStudyTimeline.needsPunctuation('バカだった。'),
+        JapaneseStudyTimeline.needsSegmentation('バカだった。'),
         isFalse,
       );
-      expect(JapaneseStudyTimeline.needsPunctuation('短い'), isFalse);
+      expect(JapaneseStudyTimeline.needsSegmentation('短い'), isFalse);
     });
 
-    test('accepts a punctuation-only revision', () {
+    test('keeps the original text when applying model boundaries', () {
+      const source = 'バカだった野経よりいい並びだなこの目にあらがえない';
+      final cue = _cue(1000, 5000, source);
+      final result = JapaneseStudyTimeline.splitCueBySegments(cue, [
+        'バカだった',
+        '野経よりいい並びだな',
+        'この目にあらがえない',
+      ]);
+      expect(result, hasLength(3));
       expect(
-        JapaneseStudyTimeline.isPlausibleRevision(
-          'バカだった野経よりいい並びだな',
-          'バカだった。野経よりいい並びだな。',
-        ),
-        isTrue,
+        result.map((piece) => piece.text).toList(),
+        ['バカだった', '野経よりいい並びだな', 'この目にあらがえない'],
       );
+      expect(result.first.start, cue.start);
+      expect(result.last.end, cue.end);
+      for (var i = 1; i < result.length; i++) {
+        expect(result[i].start, result[i - 1].end);
+      }
     });
 
-    test('accepts an obvious ASR word correction', () {
-      expect(
-        JapaneseStudyTimeline.isPlausibleRevision(
-          'バカだった野経よりいい並びだな',
-          'バカだった。夜景よりいい並びだな。',
-        ),
-        isTrue,
-      );
-    });
-
-    test('rejects a translation or a large rewrite', () {
-      expect(
-        JapaneseStudyTimeline.isPlausibleRevision(
-          'バカだった野経よりいい並びだな',
-          '真是笨蛋，夜景比这更好。',
-        ),
-        isFalse,
-      );
-      expect(
-        JapaneseStudyTimeline.isPlausibleRevision(
-          'バカだった野経よりいい並びだな',
-          'これは全然違う文章です',
-        ),
-        isFalse,
-      );
+    test('rejects boundaries that would change the recognized text', () {
+      final cue = _cue(1000, 5000, 'バカだった野経よりいい並びだな');
+      final result = JapaneseStudyTimeline.splitCueBySegments(cue, [
+        'バカだった',
+        '夜景よりいい並びだな',
+      ]);
+      expect(result, hasLength(1));
+      expect(result.single, same(cue));
     });
   });
 

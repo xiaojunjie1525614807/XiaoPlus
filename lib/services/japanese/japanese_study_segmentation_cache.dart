@@ -7,15 +7,15 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
-/// Caches DeepSeek sentence boundaries (punctuated text) for long ASR cues.
-abstract final class JapaneseStudyPunctuationCache {
-  static const String _folder = 'japanese_study/punctuation';
+/// Caches DeepSeek sentence boundaries for long, unpunctuated ASR cues.
+abstract final class JapaneseStudySegmentationCache {
+  static const String _folder = 'japanese_study/segments';
+  static const String _legacyFolder = 'japanese_study/punctuation';
   static const int _schemaVersion = 1;
 
   static String cacheKey({
     required List<JapaneseSubtitleCue> cues,
     required String model,
-    required bool correctErrors,
   }) {
     final source = sha256
         .convert(utf8.encode(jsonEncode(cues.map((cue) => cue.text).toList())))
@@ -24,12 +24,11 @@ abstract final class JapaneseStudyPunctuationCache {
         '$_schemaVersion\n'
         '${JapaneseDeepSeekConfig.segmentationPromptVersion}\n'
         '$model\n'
-        '$correctErrors\n'
         '$source';
     return sha256.convert(utf8.encode(payload)).toString();
   }
 
-  static Future<Map<int, String>?> load(String key) async {
+  static Future<Map<int, List<String>>?> load(String key) async {
     try {
       final file = File(_filePath(key));
       if (!file.existsSync()) return null;
@@ -37,13 +36,18 @@ abstract final class JapaneseStudyPunctuationCache {
       if (decoded is! Map) return null;
       final rawItems = decoded['items'];
       if (rawItems is! List) return null;
-      final result = <int, String>{};
+      final result = <int, List<String>>{};
       for (final item in rawItems) {
         if (item is! Map) continue;
         final rawId = item['id'];
         final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-        final text = item['text']?.toString().trim() ?? '';
-        if (id != null && text.isNotEmpty) result[id] = text;
+        final rawSegments = item['segments'];
+        if (id == null || rawSegments is! List) continue;
+        final segments = [
+          for (final segment in rawSegments)
+            if (segment is String && segment.trim().isNotEmpty) segment.trim(),
+        ];
+        if (segments.length > 1) result[id] = segments;
       }
       return result.isEmpty ? null : result;
     } catch (_) {
@@ -54,30 +58,32 @@ abstract final class JapaneseStudyPunctuationCache {
   static Future<void> save({
     required String key,
     required String model,
-    required Map<int, String> punctuations,
+    required Map<int, List<String>> segments,
   }) async {
     final file = File(_filePath(key));
     await file.parent.create(recursive: true);
-    final ids = punctuations.keys.toList()..sort();
+    final ids = segments.keys.toList()..sort();
     final payload = <String, Object?>{
       'version': _schemaVersion,
       'promptVersion': JapaneseDeepSeekConfig.segmentationPromptVersion,
       'model': model,
       'items': [
-        for (final id in ids) {'id': id, 'text': punctuations[id]},
+        for (final id in ids) {'id': id, 'segments': segments[id]},
       ],
     };
     await file.writeAsString(jsonEncode(payload), flush: true);
   }
 
   static Future<int> clearAll() async {
-    final directory = Directory(path.join(appSupportDirPath, _folder));
-    if (!directory.existsSync()) return 0;
     var count = 0;
-    for (final entity in directory.listSync()) {
-      if (entity is File) count++;
+    for (final folder in const [_folder, _legacyFolder]) {
+      final directory = Directory(path.join(appSupportDirPath, folder));
+      if (!directory.existsSync()) continue;
+      for (final entity in directory.listSync()) {
+        if (entity is File) count++;
+      }
+      await directory.delete(recursive: true);
     }
-    await directory.delete(recursive: true);
     return count;
   }
 

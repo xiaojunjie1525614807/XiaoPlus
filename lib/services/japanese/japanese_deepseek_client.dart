@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
-import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:dio/dio.dart';
 
 /// Calls DeepSeek's OpenAI-compatible chat completions API for translation and
@@ -61,14 +60,13 @@ class JapaneseDeepSeekClient {
     );
   }
 
-  /// Organizes recognized text for study lines.
+  /// Finds sentence boundaries in long, unpunctuated ASR text.
   ///
-  /// It adds sentence punctuation and, when [correctErrors] is true, may repair
-  /// obvious ASR errors. Returns a map from input item index to the revised
-  /// Japanese text. Implausible rewrites are omitted.
-  Future<Map<int, String>> segment(
+  /// The model only inserts a boundary marker; the returned segments must
+  /// reconstruct the original text exactly. Entries that change characters,
+  /// add punctuation or fail to split are omitted.
+  Future<Map<int, List<String>>> segment(
     List<String> texts, {
-    bool correctErrors = false,
     CancelToken? cancelToken,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -80,7 +78,7 @@ class JapaneseDeepSeekClient {
     if (indexed.isEmpty) return const {};
 
     final batches = _buildBatches(indexed);
-    final result = <int, String>{};
+    final result = <int, List<String>>{};
     for (var i = 0; i < batches.length; i++) {
       if (cancelToken?.isCancelled ?? false) {
         throw const JapaneseDeepSeekCancelled();
@@ -89,7 +87,6 @@ class JapaneseDeepSeekClient {
       result.addAll(
         await _requestSegmentBatch(
           batch,
-          correctErrors: correctErrors,
           cancelToken: cancelToken,
         ),
       );
@@ -172,9 +169,8 @@ class JapaneseDeepSeekClient {
     );
   }
 
-  Future<Map<int, String>> _requestSegmentBatch(
+  Future<Map<int, List<String>>> _requestSegmentBatch(
     List<MapEntry<int, String>> entries, {
-    required bool correctErrors,
     CancelToken? cancelToken,
   }) async {
     final expected = {
@@ -184,19 +180,14 @@ class JapaneseDeepSeekClient {
       for (final entry in entries)
         <String, Object>{'id': entry.key, 'text': entry.value},
     ];
-    final revisionPrompt = correctErrors
-        ? '同时根据语法和上下文修正明显的语音识别错误（同音错字、错用助词、明显不成立的词）。'
-              '拿不准的人名、专有名词、俚语和说话人特有的表达不要改；不要翻译，也不要为了通顺而大幅改写。'
-        : '不要改写、增删词语；语音识别可能有同音错误，也不要修正，只添加或调整标点。';
-    final systemPrompt =
-        '你是专业的日语字幕整理助手。用户提供的是日语语音识别文本，可能缺少标点，也可能有识别错误。'
-        '请补上自然的句末标点（。！？）和必要的逗号，'
-        '把连续的话切成适合字幕学习的自然句子。'
-        '$revisionPrompt'
-        '不要解释。'
-        '如果一段文字中有语义或语气已经完整结束的地方，就断成新句；不要只在整段末尾加一个句号。'
-        '只输出 JSON，不要输出 Markdown 代码块。格式：'
-        '{"items":[{"id":0,"text":"补好标点的日语"}]}，id 必须与输入一致。';
+    const systemPrompt =
+        '你是专业的日语字幕分句助手。用户提供的是缺少标点的日语语音识别文本。'
+        '请只判断自然句子边界，在所有适合断开的地方插入分隔符 |||。'
+        '必须完整保留原文的所有字词、顺序、已有的标点和空格；'
+        '不要翻译、不要纠错、不要改写，也不要增加或删除任何字符（分隔符除外）。'
+        '如果一段文字中有语义或语气已经完整结束的地方，就插入分隔符；不要省略所有分隔符。'
+        '不要输出解释或 Markdown，只输出 JSON：'
+        '{"items":[{"id":0,"text":"原句1|||原句2"}]}，id 必须与输入一致。';
 
     final decoded = await _requestItems(
       systemPrompt: systemPrompt,
@@ -207,22 +198,22 @@ class JapaneseDeepSeekClient {
     if (rawItems is! List) {
       throw const JapaneseDeepSeekException('DeepSeek 分句结果格式不正确');
     }
-    final result = <int, String>{};
+    final result = <int, List<String>>{};
     for (final item in rawItems) {
       if (item is! Map) continue;
       final rawId = item['id'];
       final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-      final text = item['text']?.toString().trim() ?? '';
+      final marked = item['text']?.toString().trim() ?? '';
       final source = expected[id];
-      if (id == null || source == null || text.isEmpty) continue;
-      final plausible = correctErrors
-          ? JapaneseStudyTimeline.isPlausibleRevision(source, text)
-          : JapaneseStudyTimeline.punctuationFingerprint(text) ==
-                JapaneseStudyTimeline.punctuationFingerprint(source);
-      if (!plausible) {
-        continue;
-      }
-      result[id] = text;
+      if (id == null || source == null || marked.isEmpty) continue;
+      final normalized = marked.replaceAll(RegExp(r'\s*\|\|\|\s*'), '|||');
+      if (normalized.replaceAll('|||', '') != source.trim()) continue;
+      final segments = [
+        for (final segment in normalized.split('|||'))
+          if (segment.trim().isNotEmpty) segment.trim(),
+      ];
+      if (segments.length < 2) continue;
+      result[id] = segments;
     }
     return result;
   }

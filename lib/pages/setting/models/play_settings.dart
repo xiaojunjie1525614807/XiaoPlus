@@ -266,7 +266,7 @@ List<SettingsModel> get playSettings => [
   ),
   NormalModel(
     title: '日语学习 AI 识别',
-    subtitle: '本地 Moonshine / 百炼 ASR，DeepSeek 自动整理、翻译与语法讲解',
+    subtitle: '本地 Moonshine / 百炼 ASR，DeepSeek 自动分句、翻译与语法讲解',
     leading: const Icon(Icons.record_voice_over_outlined),
     onTap: (_, _) => Get.to(() => const JapaneseAsrSettingPage()),
   ),

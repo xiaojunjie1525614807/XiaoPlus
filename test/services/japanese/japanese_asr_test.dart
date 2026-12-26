@@ -12,7 +12,7 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
-import 'package:PiliPlus/services/japanese/japanese_study_punctuation_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -226,17 +226,16 @@ void main() {
     });
   });
 
-  group('DeepSeek ASR text organization', () {
+  group('DeepSeek ASR sentence boundaries', () {
     JapaneseDeepSeekConfig config(String baseUrl) => JapaneseDeepSeekConfig(
       baseUrl: baseUrl,
       model: 'deepseek-chat',
       apiKey: 'test-key',
     );
 
-    Future<Map<int, String>> organize(
+    Future<Map<int, List<String>>> segment(
       String responseText, {
       required String source,
-      bool correctErrors = false,
     }) async {
       final server = await _startDeepSeekServer(
         jsonEncode({
@@ -249,53 +248,47 @@ void main() {
       return JapaneseDeepSeekClient(
         config('http://127.0.0.1:${server.port}'),
         dio: Dio(),
-      ).segment(
-        [source],
-        correctErrors: correctErrors,
-      );
+      ).segment([source]);
     }
 
     const source = 'バカだった野経よりいい並びだな';
 
-    test('adds punctuation when only punctuation is allowed', () async {
-      final result = await organize(
-        'バカだった。野経よりいい並びだな。',
+    test('returns sentence boundaries without changing the source', () async {
+      final result = await segment(
+        'バカだった|||野経よりいい並びだな',
         source: source,
       );
-      expect(result[0], 'バカだった。野経よりいい並びだな。');
+      expect(result[0], ['バカだった', '野経よりいい並びだな']);
     });
 
-    test('accepts an obvious ASR correction when enabled', () async {
-      final result = await organize(
-        'バカだった。夜景よりいい並びだな。',
+    test('tolerates whitespace around inserted markers', () async {
+      final result = await segment(
+        'バカだった ||| 野経よりいい並びだな',
         source: source,
-        correctErrors: true,
       );
-      expect(result[0], 'バカだった。夜景よりいい並びだな。');
+      expect(result[0], ['バカだった', '野経よりいい並びだな']);
     });
 
-    test('rejects word changes when correction is disabled', () async {
-      final result = await organize(
-        'バカだった。夜景よりいい並びだな。',
+    test('rejects word changes or added punctuation', () async {
+      final changedWords = await segment(
+        'バカだった|||夜景よりいい並びだな',
         source: source,
       );
-      expect(result, isEmpty);
+      expect(changedWords, isEmpty);
+
+      final addedPunctuation = await segment(
+        'バカだった。|||野経よりいい並びだな。',
+        source: source,
+      );
+      expect(addedPunctuation, isEmpty);
     });
 
-    test('rejects a translation or unrelated rewrite', () async {
-      final translated = await organize(
-        '真是笨蛋。夜景比这更好。',
+    test('rejects a reply that did not split the text', () async {
+      final unchanged = await segment(
+        'バカだった野経よりいい並びだな',
         source: source,
-        correctErrors: true,
       );
-      expect(translated, isEmpty);
-
-      final unrelated = await organize(
-        'これは全然違う文章です。',
-        source: source,
-        correctErrors: true,
-      );
-      expect(unrelated, isEmpty);
+      expect(unchanged, isEmpty);
     });
   });
 
@@ -618,22 +611,26 @@ void main() {
       expect(aiLoaded.grammarNotes[0], '语法');
       expect(await JapaneseStudyAiCache.clearAll(), 1);
 
-      final punctuationKey = JapaneseStudyPunctuationCache.cacheKey(
+      final segmentationKey = JapaneseStudySegmentationCache.cacheKey(
         cues: aiCues,
         model: 'deepseek-chat',
-        correctErrors: true,
       );
-      expect(await JapaneseStudyPunctuationCache.load(punctuationKey), isNull);
-      await JapaneseStudyPunctuationCache.save(
-        key: punctuationKey,
+      expect(
+        await JapaneseStudySegmentationCache.load(segmentationKey),
+        isNull,
+      );
+      await JapaneseStudySegmentationCache.save(
+        key: segmentationKey,
         model: 'deepseek-chat',
-        punctuations: const {0: 'テスト。'},
+        segments: const {
+          0: ['テスト', 'です'],
+        },
       );
-      final punctuationLoaded = await JapaneseStudyPunctuationCache.load(
-        punctuationKey,
+      final segmentationLoaded = await JapaneseStudySegmentationCache.load(
+        segmentationKey,
       );
-      expect(punctuationLoaded?[0], 'テスト。');
-      expect(await JapaneseStudyPunctuationCache.clearAll(), 1);
+      expect(segmentationLoaded?[0], ['テスト', 'です']);
+      expect(await JapaneseStudySegmentationCache.clearAll(), 1);
     });
   });
 }
