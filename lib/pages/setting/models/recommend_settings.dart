@@ -61,13 +61,13 @@ List<SettingsModel> get recommendSettings => [
     filterScope: 'Web推荐、热门、分区',
   ),
   getBanWordModel(
-    title: '标题关键词过滤',
+    title: '推荐关键词过滤',
     key: SettingBoxKey.banWordForRecommend,
     onChanged: (value) {
       RecommendFilter.rcmdRegExp = value;
       RecommendFilter.enableFilter = value.pattern.isNotEmpty;
     },
-    banScope: '推荐、热门、分区、相关视频',
+    banScope: '推荐、热门、分区、相关视频（含标题、tag、UP名）',
   ),
   _getAllowWordModel(),
   getBanWordModel(
@@ -104,7 +104,7 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '过滤器也应用于详情页相关视频',
-    subtitle: '其它（如热门视频、搜索等）均不受过滤器影响，无法豁免相关视频中的已关注UP',
+    subtitle: '控制时长、播放量、点赞率过滤；强制关键词（含相关视频 tag、UP名）始终生效',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
     defaultVal: true,

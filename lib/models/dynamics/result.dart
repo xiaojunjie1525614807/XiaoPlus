@@ -21,12 +21,16 @@ class DynamicsDataModel {
   bool? loadNext;
 
   static String _getMatchText(DynamicItemModel item) {
-    final moduleDynamic = item.modules.moduleDynamic;
+    final modules = item.modules;
+    final moduleDynamic = modules.moduleDynamic;
     final opus = moduleDynamic?.major?.opus;
     return (opus?.title ?? '') +
         (opus?.summary?.text ?? '') +
         (moduleDynamic?.desc?.text ?? '') +
-        _getArcTitle(moduleDynamic?.major);
+        _getArcTitle(moduleDynamic?.major) +
+        (modules.moduleAuthor?.name ?? '') +
+        (modules.moduleTag?.text ?? '') +
+        (modules.moduleExtend?.map((e) => e.text ?? '').join() ?? '');
   }
 
   static String _getArcTitle(DynamicMajorModel? major) {

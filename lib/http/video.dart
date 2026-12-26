@@ -204,7 +204,8 @@ abstract final class VideoHttp {
 
   static bool _filterHotAndRank(dynamic i) {
     if (GlobalData().blackMids.contains(i['owner']['mid'])) return false;
-    if (RecommendFilter.filterTitle(i['title'])) return false;
+    if (RecommendFilter.filterText(i['title'])) return false;
+    if (RecommendFilter.filterText(i['owner']?['name'])) return false;
     if (RecommendFilter.filterLikeRatio(i['stat']['like'], i['stat']['view'])) {
       return false;
     }
@@ -412,14 +413,76 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       final items = (res.data['data'] as List?)
           ?.whereNotBlocked((e) => e['owner']?['mid'])
-          .map((i) => HotVideoItemModel.fromJson(i));
-      final list = RecommendFilter.applyFilterToRelatedVideos
-          ? items?.where((i) => !RecommendFilter.filterAll(i)).toList()
-          : items?.toList();
+          .map((i) => HotVideoItemModel.fromJson(i))
+          .where(
+            (i) =>
+                !RecommendFilter.filterKeyword(i) &&
+                !(RecommendFilter.applyFilterToRelatedVideos &&
+                    RecommendFilter.filterMetrics(i)),
+          )
+          .toList();
+      await _loadRelatedTags(items);
+      final list = items
+          ?.where((i) => !RecommendFilter.filterKeyword(i))
+          .toList();
       return Success(list);
     } else {
       return Error(res.data['message']);
     }
+  }
+
+  static final Map<String, ({List<String> tags, DateTime expires})>
+  _relatedTagsCache = {};
+
+  /// 相关视频接口不返回 UP 主标签，按需拉取并在内存里缓存。
+  ///
+  /// 并发限制为 4，避免单次打开详情页时同时发出大量请求。
+  static Future<void> _loadRelatedTags(List<HotVideoItemModel>? items) async {
+    if (items == null || items.isEmpty) return;
+    var index = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (index >= items.length) return;
+        final item = items[index++];
+        final bvid = item.bvid;
+        if (bvid == null) continue;
+        final cached = _relatedTagsCache[bvid];
+        List<String> tags;
+        if (cached != null && cached.expires.isAfter(DateTime.now())) {
+          tags = cached.tags;
+        } else {
+          tags = await _fetchTagNames(bvid);
+          _relatedTagsCache[bvid] = (
+            tags: tags,
+            expires: DateTime.now().add(const Duration(minutes: 30)),
+          );
+        }
+        if (tags.isNotEmpty) {
+          item.tagNames = tags;
+        }
+      }
+    }
+
+    await Future.wait(List.generate(4, (_) => worker()));
+  }
+
+  static Future<List<String>> _fetchTagNames(String bvid) async {
+    try {
+      final res = await Request().get(
+        Api.videoTags,
+        queryParameters: {'bvid': bvid},
+      );
+      if (res.data['code'] == 0) {
+        final data = res.data['data'];
+        if (data is List) {
+          return data
+              .map((e) => e is Map ? e['tag_name'] : null)
+              .whereType<String>()
+              .toList(growable: false);
+        }
+      }
+    } catch (_) {}
+    return const [];
   }
 
   // 获取点赞/投币/收藏状态 pgc

@@ -34,6 +34,7 @@ import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -78,6 +79,27 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   int get partIndex => _partIndex;
   final indexNotifier = ValueNotifier(null);
 
+  final Completer<void> _filterDataCompleter = Completer<void>();
+
+  Future<void> get filterDataReady => _filterDataCompleter.future;
+
+  /// 详情页标题、UP 主、tag、简介或分P标题命中强制词时拦截。
+  bool get isBlockedByKeyword {
+    final data = videoDetail.value;
+    final tags = videoTags.value;
+    return FilterWords.matchesBuiltInAny([
+      data.title,
+      data.desc,
+      data.owner?.name,
+      if (data.pages != null) ...data.pages!.map((e) => e.part),
+      if (data.ugcSeason case final season?) ...[
+        season.title,
+        if (season.sections != null) ...season.sections!.map((e) => e.title),
+      ],
+      if (tags != null) ...tags.map((e) => e.tagName),
+    ]);
+  }
+
   @override
   bool get hasEpisodes {
     if (videoDetailCtr.isPlayAll) {
@@ -104,58 +126,67 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   // 获取视频简介&分p
   @override
   Future<void> queryVideoIntro() async {
-    queryVideoTags();
-    final res = await VideoHttp.videoIntro(bvid: bvid);
-    if (res case Success(:final response)) {
-      if (response.redirectUrl != null &&
-          videoDetailCtr.epId == null &&
-          videoDetailCtr.seasonId == null) {
-        if (!isClosed) {
-          PageUtils.viewPgcFromUri(response.redirectUrl!, off: true);
+    final tagsFuture = queryVideoTags();
+    try {
+      final res = await VideoHttp.videoIntro(bvid: bvid);
+      if (res case Success(:final response)) {
+        if (response.redirectUrl != null &&
+            videoDetailCtr.epId == null &&
+            videoDetailCtr.seasonId == null) {
+          if (!isClosed) {
+            PageUtils.viewPgcFromUri(response.redirectUrl!, off: true);
+          }
+          return;
         }
-        return;
-      }
-      videoPlayerServiceHandler?.onVideoDetailChange(
-        response,
-        cid.value,
-        heroTag,
-      );
-      final currentDetail = videoDetail.value;
-      if (currentDetail.ugcSeason?.id == response.ugcSeason?.id) {
-        // keep reversed season
-        response.ugcSeason = currentDetail.ugcSeason;
-      }
-      if (currentDetail.cid == response.cid) {
-        // keep reversed pages
-        response
-          ..pages = currentDetail.pages
-          ..isPageReversed = currentDetail.isPageReversed;
-      }
-      videoDetail.value = response;
-      updateIndex(data: response);
-      try {
-        if (videoDetailCtr.cover.value.isEmpty ||
-            (videoDetailCtr.videoUrl.isNullOrEmpty &&
-                !videoDetailCtr.isQuerying)) {
-          videoDetailCtr.cover.value = response.pic ?? '';
+        videoPlayerServiceHandler?.onVideoDetailChange(
+          response,
+          cid.value,
+          heroTag,
+        );
+        final currentDetail = videoDetail.value;
+        if (currentDetail.ugcSeason?.id == response.ugcSeason?.id) {
+          // keep reversed season
+          response.ugcSeason = currentDetail.ugcSeason;
         }
-        if (videoDetailCtr.showReply) {
-          try {
-            Get.find<VideoReplyController>(tag: heroTag)
-              ..count.value = response.stat?.reply ?? 0
-              ..intro = response.desc?.trim();
-          } catch (_) {}
+        if (currentDetail.cid == response.cid) {
+          // keep reversed pages
+          response
+            ..pages = currentDetail.pages
+            ..isPageReversed = currentDetail.isPageReversed;
         }
-      } catch (_) {}
-      queryUserStat(response.staff);
-    } else {
-      res.toast();
-      status.value = false;
-    }
+        videoDetail.value = response;
+        updateIndex(data: response);
+        try {
+          if (videoDetailCtr.cover.value.isEmpty ||
+              (videoDetailCtr.videoUrl.isNullOrEmpty &&
+                  !videoDetailCtr.isQuerying)) {
+            videoDetailCtr.cover.value = response.pic ?? '';
+          }
+          if (videoDetailCtr.showReply) {
+            try {
+              Get.find<VideoReplyController>(tag: heroTag)
+                ..count.value = response.stat?.reply ?? 0
+                ..intro = response.desc?.trim();
+            } catch (_) {}
+          }
+        } catch (_) {}
+        queryUserStat(response.staff);
+      } else {
+        res.toast();
+        status.value = false;
+      }
 
-    if (isLogin) {
-      queryAllStatus();
-      queryFollowStatus();
+      if (isLogin) {
+        queryAllStatus();
+        queryFollowStatus();
+      }
+    } finally {
+      try {
+        await tagsFuture;
+      } catch (_) {}
+      if (!_filterDataCompleter.isCompleted) {
+        _filterDataCompleter.complete();
+      }
     }
   }
 

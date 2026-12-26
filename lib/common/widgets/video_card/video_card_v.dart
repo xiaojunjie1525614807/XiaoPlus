@@ -12,6 +12,7 @@ import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -77,6 +78,13 @@ class VideoCardV extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FilterWords.matchesBuiltInAny([
+      videoItem.title,
+      videoItem.owner.name,
+      ...?videoItem.tagNames,
+    ])) {
+      return const SizedBox.shrink();
+    }
     void onLongPress() => imageSaveDialog(
       title: videoItem.title,
       cover: videoItem.cover,

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 
 class FavDetailData {
   FavFolderInfo? info;
@@ -20,6 +21,13 @@ class FavDetailData {
                 ? (json['medias'] as List<dynamic>?)?.reversed
                 : (json['medias'] as List<dynamic>?))
             ?.map((e) => FavDetailItemModel.fromJson(e as Map<String, dynamic>))
+            .where(
+              (e) => !FilterWords.matchesBuiltInAny([
+                e.title,
+                e.intro,
+                e.upper?.name,
+              ]),
+            )
             .toList(),
     hasMore: json['has_more'] as bool?,
   );

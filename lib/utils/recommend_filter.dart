@@ -25,7 +25,7 @@ abstract final class RecommendFilter {
   // (web/app)rcmd
   static bool filterWithExempt(BaseVideoItemModel videoItem) {
     // 过滤词优先于白名单和已关注UP豁免；白名单始终包含内置词 AI|日腐。
-    if (filterTitle(videoItem.title)) {
+    if (filterKeyword(videoItem)) {
       return true;
     }
     if (!allowList.allows(videoItem.title)) {
@@ -50,8 +50,21 @@ abstract final class RecommendFilter {
   }
 
   /// hot/rank/[filterAll]
+  static bool filterText(String? text) {
+    return text != null && enableFilter && rcmdRegExp.hasMatch(text);
+  }
+
+  /// hot/rank/[filterAll]
   static bool filterTitle(String title) {
-    return (enableFilter && rcmdRegExp.hasMatch(title));
+    return filterText(title);
+  }
+
+  /// 标题、UP 主和标签，任一命中关键词即过滤。
+  static bool filterKeyword(BaseSimpleVideoItemModel videoItem) {
+    if (!enableFilter) return false;
+    return filterText(videoItem.title) ||
+        filterText(videoItem.owner.name) ||
+        (videoItem.tagNames?.any(rcmdRegExp.hasMatch) ?? false);
   }
 
   /// [filterAll]
@@ -59,10 +72,14 @@ abstract final class RecommendFilter {
     return duration > 0 && duration < minDurationForRcmd;
   }
 
+  /// 时长、播放量和点赞率过滤器（可用开关关闭，不包含强制关键词）。
+  static bool filterMetrics(BaseVideoItemModel videoItem) {
+    return filterDuration(videoItem.duration) ||
+        filterLikeRatio(videoItem.stat.like, videoItem.stat.view);
+  }
+
   /// related/[filterWithExempt]
   static bool filterAll(BaseVideoItemModel videoItem) {
-    return filterDuration(videoItem.duration) ||
-        filterLikeRatio(videoItem.stat.like, videoItem.stat.view) ||
-        filterTitle(videoItem.title);
+    return filterMetrics(videoItem) || filterKeyword(videoItem);
   }
 }

@@ -6,6 +6,9 @@ abstract class BaseSimpleVideoItemModel {
   int duration = -1;
   late BaseOwner owner;
   late BaseStat stat;
+
+  /// 相关视频等接口按需补全的标签列表，用于关键词过滤。
+  List<String>? tagNames;
 }
 
 abstract class BaseVideoItemModel extends BaseSimpleVideoItemModel {

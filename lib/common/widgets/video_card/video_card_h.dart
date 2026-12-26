@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +37,13 @@ class VideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FilterWords.matchesBuiltInAny([
+      videoItem.title,
+      videoItem.owner.name,
+      ...?videoItem.tagNames,
+    ])) {
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
     final progress = videoItem.progress;
     return Material(

@@ -35,7 +35,7 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
         .map((e) => SearchVideoItemModel.fromJson(e))
         .where(
           (e) =>
-              !SearchFilter.isBlockedAny([e.title, e.owner.name]) &&
+              !SearchFilter.isBlockedAny([e.title, e.tag, e.owner.name]) &&
               SearchFilter.allowByQuery(keyword, [e.title]),
         )
         .toList();
@@ -60,7 +60,11 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
                 .map((e) => SearchVideoItemModel.fromJson(e))
                 .where(
                   (e) =>
-                      !SearchFilter.isBlockedAny([e.title, e.owner.name]) &&
+                      !SearchFilter.isBlockedAny([
+                        e.title,
+                        e.tag,
+                        e.owner.name,
+                      ]) &&
                       SearchFilter.allowByQuery(keyword, [e.title]),
                 )
                 .toList();
@@ -69,7 +73,11 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
               for (final e in users) {
                 if (!GlobalData().blackMids.contains(e['mid'])) {
                   final user = SearchUser.fromJson(e, keyword: keyword);
-                  if (!SearchFilter.isBlockedAny([user.uname]) &&
+                  if (!SearchFilter.isBlockedAny([
+                        user.uname,
+                        user.usign,
+                        user.verifyInfo,
+                      ]) &&
                       SearchFilter.allowByQuery(keyword, [user.uname])) {
                     (searchUser ??= <SearchUser>[]).add(user);
                   }
@@ -98,6 +106,7 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
                   if (!SearchFilter.isBlockedAny([
                         model.title,
                         model.author,
+                        model.desc,
                       ]) &&
                       SearchFilter.allowByQuery(keyword, [model.title])) {
                     (searchActivity ??= <SearchActivity>[]).add(model);
@@ -209,7 +218,7 @@ class SearchUser {
         ?.map((e) => SearchVideoItemModel.fromJson(e as Map<String, dynamic>))
         .where(
           (e) =>
-              !SearchFilter.isBlockedAny([e.title, e.owner.name]) &&
+              !SearchFilter.isBlockedAny([e.title, e.tag, e.owner.name]) &&
               SearchFilter.allowByQuery(keyword, [e.title]),
         )
         .toList(),
@@ -297,7 +306,7 @@ class SearchUserData extends SearchNumData<SearchUserItemModel> {
         .map<SearchUserItemModel>((e) => SearchUserItemModel.fromJson(e))
         .where(
           (e) =>
-              !SearchFilter.isBlockedAny([e.uname]) &&
+              !SearchFilter.isBlockedAny([e.uname, e.usign, e.verifyInfo]) &&
               SearchFilter.allowByQuery(keyword, [e.uname]),
         )
         .toList();
@@ -379,7 +388,7 @@ class SearchLiveData extends SearchNumData<SearchLiveItemModel> {
         .map((e) => SearchLiveItemModel.fromJson(e))
         .where((e) {
           final title = e.title.map((t) => t.text).join();
-          return !SearchFilter.isBlockedAny([title, e.uname]) &&
+          return !SearchFilter.isBlockedAny([title, e.uname, e.tags]) &&
               SearchFilter.allowByQuery(keyword, [title]);
         })
         .toList();

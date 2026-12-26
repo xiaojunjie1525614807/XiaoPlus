@@ -1,3 +1,5 @@
+import 'package:PiliPlus/utils/filter_words.dart';
+
 class SearchSuggestModel {
   SearchSuggestModel({
     this.tag,
@@ -8,6 +10,9 @@ class SearchSuggestModel {
   SearchSuggestModel.fromJson(Map<String, dynamic> json) {
     tag = (json['tag'] as List?)
         ?.map<SearchSuggestItem>((e) => SearchSuggestItem.fromJson(e))
+        .where(
+          (e) => !FilterWords.matchesBuiltInAny([e.term, e.textRich]),
+        )
         .toList();
   }
 }

@@ -134,6 +134,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
+  bool _filterPending = false;
+  bool _filterBlocked = false;
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -175,7 +177,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
 
-    videoSourceInit();
+    if (videoDetailController.isUgc) {
+      _filterPending = true;
+      _waitForUgcFilter();
+    } else {
+      videoSourceInit();
+    }
 
     addObserverMobile(this);
   }
@@ -189,6 +196,54 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ..addStatusLister(playerListener)
         ..addPositionListener(positionListener);
     }
+  }
+
+  Future<void> _waitForUgcFilter() async {
+    try {
+      await ugcIntroController.filterDataReady;
+    } catch (_) {
+      // 加载失败时，交给详情页原本的错误状态处理。
+    }
+    if (!mounted) return;
+    if (ugcIntroController.isBlockedByKeyword) {
+      setState(() {
+        _filterPending = false;
+        _filterBlocked = true;
+      });
+      SmartDialog.showToast('该视频已被关键词过滤');
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).maybePop();
+      }
+    } else {
+      setState(() => _filterPending = false);
+      videoSourceInit();
+    }
+  }
+
+  Widget _buildFilterGate() {
+    return Material(
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: _filterBlocked
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.filter_alt_off_outlined, size: 48),
+                      const SizedBox(height: 12),
+                      const Text('该视频已被关键词过滤'),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        child: const Text('返回'),
+                      ),
+                    ],
+                  )
+                : const CircularProgressIndicator(),
+          ),
+        ),
+      ),
+    );
   }
 
   void positionListener(Duration position) {
@@ -1291,6 +1346,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   Widget build(BuildContext context) {
+    if (_filterPending || _filterBlocked) {
+      return _buildFilterGate();
+    }
     Widget child = VideoLayoutBuilder(
       padding: padding,
       theme: theme.hashCode,

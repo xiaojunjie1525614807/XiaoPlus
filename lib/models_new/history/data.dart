@@ -1,5 +1,6 @@
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/history/tab.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 
 class HistoryData {
   List<HistoryTab>? tab;
@@ -13,6 +14,14 @@ class HistoryData {
         .toList(),
     list: (json['list'] as List<dynamic>?)
         ?.map((e) => HistoryItemModel.fromJson(e as Map<String, dynamic>))
+        .where(
+          (e) => !FilterWords.matchesBuiltInAny([
+            e.title,
+            e.showTitle,
+            e.authorName,
+            e.tagName,
+          ]),
+        )
         .toList(),
   );
 }

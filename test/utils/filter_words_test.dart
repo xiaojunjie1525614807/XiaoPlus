@@ -38,6 +38,9 @@ void main() {
         '汉奸',
         '汉j',
         '汉jian',
+        '爆',
+        '歧视',
+        '言论',
       ]) {
         expect(
           regex.hasMatch('前缀 $word 后缀'),
@@ -76,6 +79,15 @@ void main() {
 
       expect(regex.hasMatch('SPAM'), isTrue);
       expect(regex.hasMatch('spam'), isTrue);
+    });
+
+    test('checks forced words across multiple fields', () {
+      expect(
+        FilterWords.matchesBuiltInAny(['正常标题', 'UP名带中国']),
+        isTrue,
+      );
+      expect(FilterWords.matchesBuiltInAny([null, '', '正常']), isFalse);
+      expect(FilterWords.matchesBuiltIn('汉J'), isTrue);
     });
   });
 }

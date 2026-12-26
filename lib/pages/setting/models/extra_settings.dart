@@ -132,7 +132,7 @@ List<SettingsModel> get extraSettings => [
   getBanWordModel(
     title: '搜索结果关键词过滤',
     key: SettingBoxKey.banWordForSearch,
-    banScope: '搜索结果（标题、UP名等）',
+    banScope: '搜索结果（标题、tag、UP名等）',
     onChanged: SearchFilter.update,
   ),
   const SwitchModel(
