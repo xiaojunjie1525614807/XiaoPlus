@@ -17,6 +17,7 @@ import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
+import 'package:PiliPlus/services/download/download_mp4.dart';
 import 'package:PiliPlus/services/download/download_manager.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
@@ -117,7 +118,12 @@ class DownloadService extends GetxService {
                   ..pageDirPath = pageDir.path
                   ..entryDirPath = entryDirPath;
             if (entry.isCompleted) {
-              result.add(entry);
+              if (entry.directDownload) {
+                // 直接下载的临时文件已合并保存，清掉上次异常退出留下的残留。
+                await entryDir.delete(recursive: true);
+              } else {
+                result.add(entry);
+              }
             } else {
               waitDownloadQueue.add(entry..status = DownloadStatus.wait);
             }
@@ -139,9 +145,10 @@ class DownloadService extends GetxService {
     required AudioQuality audioQuality,
     SeasonInfo? seasonInfo,
     required bool audioOnly,
+    bool directDownload = false,
   }) {
     final cid = page.cid!;
-    if (downloadList.indexWhere((e) => e.cid == cid) != -1) {
+    if (!directDownload && downloadList.indexWhere((e) => e.cid == cid) != -1) {
       return;
     }
     if (waitDownloadQueue.indexWhere((e) => e.cid == cid) != -1) {
@@ -184,6 +191,7 @@ class DownloadService extends GetxService {
       timeCreateStamp: currentTime,
       canPlayInAdvance: true,
       interruptTransformTempFile: false,
+      directDownload: directDownload,
       avid: videoDetail?.aid ?? videoArc!.aid!,
       spid: 0,
       seasonId: null,
@@ -205,9 +213,10 @@ class DownloadService extends GetxService {
     required VideoQuality quality,
     required AudioQuality audioQuality,
     required bool audioOnly,
+    bool directDownload = false,
   }) {
     final cid = episode.cid!;
-    if (downloadList.indexWhere((e) => e.cid == cid) != -1) {
+    if (!directDownload && downloadList.indexWhere((e) => e.cid == cid) != -1) {
       return;
     }
     if (waitDownloadQueue.indexWhere((e) => e.cid == cid) != -1) {
@@ -259,6 +268,7 @@ class DownloadService extends GetxService {
       timeCreateStamp: currentTime,
       canPlayInAdvance: true,
       interruptTransformTempFile: false,
+      directDownload: directDownload,
       spid: 0,
       seasonId: pgcItem.seasonId!.toString(),
       bvid: episode.bvid ?? IdUtils.av2bv(source.avId),
@@ -297,8 +307,11 @@ class DownloadService extends GetxService {
       dirName = entry.avid.toString();
       pageDirName = 'c_${page.cid}';
     }
+    final rootName = entry.directDownload
+        ? '_direct_${entry.avid}_${entry.cid}_${entry.timeCreateStamp}'
+        : dirName;
     final pageDir = Directory(
-      path.join(await _getDownloadPath(), dirName, pageDirName),
+      path.join(await _getDownloadPath(), rootName, pageDirName),
     );
     if (!pageDir.existsSync()) {
       await pageDir.create(recursive: true);
@@ -315,6 +328,12 @@ class DownloadService extends GetxService {
   }
 
   Future<void> queueDownload(BiliDownloadEntryInfo entry) {
+    final current = curDownload.value;
+    if (current != null &&
+        (current.status == DownloadStatus.merging ||
+            current.status == DownloadStatus.saving)) {
+      return Future.value();
+    }
     return _downloadLock.synchronized(() => _prepareDownload(entry));
   }
 
@@ -610,12 +629,16 @@ class DownloadService extends GetxService {
 
   Future<void> _startDownload(BiliDownloadEntryInfo entry) async {
     try {
-      if (!entry.audioOnly && !await downloadDanmaku(entry: entry)) {
+      if (!entry.directDownload &&
+          !entry.audioOnly &&
+          !await downloadDanmaku(entry: entry)) {
         return;
       }
 
       // ugc segments
-      if (entry.pageData != null && Pref.enableSponsorBlock) {
+      if (!entry.directDownload &&
+          entry.pageData != null &&
+          Pref.enableSponsorBlock) {
         updateUgcSegments(entry);
       }
 
@@ -634,8 +657,9 @@ class DownloadService extends GetxService {
       if (qaBefore != entry.preferedVideoQuality) waitDownloadQueue.refresh();
 
       // pgc segments, volume
-      if ((noSegmentBefore && entry.segments != null) ||
-          (noVolumeBefore && entry.volume != null)) {
+      if (!entry.directDownload &&
+          ((noSegmentBefore && entry.segments != null) ||
+              (noVolumeBefore && entry.volume != null))) {
         await _updateBiliDownloadEntryJson(entry);
       }
 
@@ -647,8 +671,8 @@ class DownloadService extends GetxService {
       final mediaJsonFile = File(path.join(videoDir.path, _indexFile));
       await Future.wait([
         mediaJsonFile.writeAsString(jsonEncode(mediaFileInfo.toJson())),
-        _downloadCover(entry: entry),
-        if (cachePlayInfo) updatePlayInfo(entry),
+        if (!entry.directDownload) _downloadCover(entry: entry),
+        if (!entry.directDownload && cachePlayInfo) updatePlayInfo(entry),
       ]);
 
       if (curDownload.value?.cid != entry.cid) {
@@ -761,6 +785,10 @@ class DownloadService extends GetxService {
     if (entry == null) {
       return;
     }
+    if (entry.directDownload) {
+      await _completeDirectDownload(entry);
+      return;
+    }
     entry
       ..downloadedBytes = entry.totalBytes
       ..isCompleted = true;
@@ -773,6 +801,118 @@ class DownloadService extends GetxService {
     _downloadManager = null;
     _audioDownloadManager = null;
     nextDownload();
+  }
+
+  Future<void> _completeDirectDownload(BiliDownloadEntryInfo entry) async {
+    final typeTag = entry.typeTag;
+    if (typeTag == null) {
+      await _failDirectDownload(entry, '缺少清晰度信息');
+      return;
+    }
+    final mediaDirPath = path.join(entry.entryDirPath, typeTag);
+    final videoPath = path.join(
+      mediaDirPath,
+      entry.mediaType == 1
+          ? PathUtils.videoNameType1
+          : PathUtils.videoNameType2,
+    );
+    if (!File(videoPath).existsSync()) {
+      await _failDirectDownload(entry, '找不到已下载的视频文件');
+      return;
+    }
+    String? audioPath;
+    if (entry.mediaType != 1 && entry.hasDashAudio) {
+      audioPath = path.join(mediaDirPath, PathUtils.audioNameType2);
+      if (!File(audioPath).existsSync()) {
+        await _failDirectDownload(entry, '找不到已下载的音频文件');
+        return;
+      }
+    }
+
+    late final String savedTo;
+    try {
+      String sourcePath;
+      if (entry.mediaType == 1) {
+        sourcePath = videoPath;
+      } else {
+        _updateCurStatus(DownloadStatus.merging);
+        final outputPath = path.join(mediaDirPath, 'output.mp4');
+        if (File(outputPath).existsSync()) {
+          await File(outputPath).delete();
+        }
+        await DownloadMp4.merge(
+          videoPath: videoPath,
+          audioPath: audioPath,
+          outputPath: outputPath,
+        );
+        sourcePath = outputPath;
+      }
+
+      _updateCurStatus(DownloadStatus.saving);
+      savedTo = await DownloadMp4.save(
+        sourcePath: sourcePath,
+        fileName: DownloadMp4.fileName(entry),
+      );
+    } catch (e) {
+      await _fallbackDirectDownload(entry, e.toString());
+      return;
+    }
+    waitDownloadQueue.remove(entry);
+    _curCid = null;
+    curDownload.value = null;
+    _downloadManager = null;
+    _audioDownloadManager = null;
+    await _deleteDirectDownloadDir(entry);
+    flagNotifier.refresh();
+    nextDownload();
+    SmartDialog.showToast('已保存：$savedTo');
+  }
+
+  Future<void> _fallbackDirectDownload(
+    BiliDownloadEntryInfo entry,
+    String reason,
+  ) async {
+    entry
+      ..downloadedBytes = entry.totalBytes
+      ..directDownload = false
+      ..isCompleted = true
+      ..status = DownloadStatus.completed;
+    await _updateBiliDownloadEntryJson(entry);
+    waitDownloadQueue.remove(entry);
+    downloadList.insert(0, entry);
+    flagNotifier.refresh();
+    _curCid = null;
+    curDownload.value = null;
+    _downloadManager = null;
+    _audioDownloadManager = null;
+    nextDownload();
+    SmartDialog.showToast('$reason，已保留为离线缓存');
+  }
+
+  Future<void> _failDirectDownload(
+    BiliDownloadEntryInfo entry,
+    String reason,
+  ) async {
+    waitDownloadQueue.remove(entry);
+    await _deleteDirectDownloadDir(entry);
+    flagNotifier.refresh();
+    _curCid = null;
+    curDownload.value = null;
+    _downloadManager = null;
+    _audioDownloadManager = null;
+    nextDownload();
+    SmartDialog.showToast(reason);
+  }
+
+  Future<void> _deleteDirectDownloadDir(BiliDownloadEntryInfo entry) async {
+    try {
+      final dir = Directory(entry.pageDirPath);
+      if (dir.existsSync()) {
+        await dir.tryDel(recursive: true);
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('delete direct download dir failed: $e');
+    }
   }
 
   void nextDownload() {
@@ -788,13 +928,25 @@ class DownloadService extends GetxService {
     bool refresh = true,
     bool downloadNext = true,
   }) async {
+    final current = curDownload.value;
+    final isCurrent = current != null && identical(current, entry);
+    if (entry.directDownload &&
+        current != null &&
+        isCurrent &&
+        (current.status == DownloadStatus.merging ||
+            current.status == DownloadStatus.saving)) {
+      SmartDialog.showToast(
+        current.status == DownloadStatus.merging ? '正在合并音视频，请稍候' : '正在保存，请稍候',
+      );
+      return;
+    }
     if (removeList) {
       downloadList.remove(entry);
     }
     if (removeQueue) {
       waitDownloadQueue.remove(entry);
     }
-    if (curDownload.value?.cid == entry.cid) {
+    if (isCurrent) {
       await cancelDownload(
         isDelete: true,
         downloadNext: downloadNext,

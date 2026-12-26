@@ -103,6 +103,14 @@ class _DownloadingPageState extends State<DownloadingPage>
 
   @override
   void onRemove() {
+    final curStatus = _downloadService.curDownload.value?.status;
+    if (curStatus == DownloadStatus.merging ||
+        curStatus == DownloadStatus.saving) {
+      SmartDialog.showToast(
+        curStatus == DownloadStatus.merging ? '正在合并音视频，请稍候' : '正在保存，请稍候',
+      );
+      return;
+    }
     showConfirmDialog(
       context: context,
       title: const Text('确定删除选中视频？'),

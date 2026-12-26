@@ -238,12 +238,24 @@ class DetailItem extends StatelessWidget {
           } else {
             final curDownload = downloadService.curDownload.value;
             if (curDownload != null &&
-                curDownload.cid == cid &&
-                curDownload.status.isDownloading) {
-              downloadService.cancelDownload(
-                isDelete: false,
-                downloadNext: false,
+                (curDownload.status == DownloadStatus.merging ||
+                    curDownload.status == DownloadStatus.saving)) {
+              SmartDialog.showToast(
+                curDownload.status == DownloadStatus.merging
+                    ? '正在合并音视频，请稍候'
+                    : '正在保存，请稍候',
               );
+              return;
+            }
+            if (curDownload != null && curDownload.cid == cid) {
+              if (curDownload.status.isNetworkDownloading) {
+                downloadService.cancelDownload(
+                  isDelete: false,
+                  downloadNext: false,
+                );
+              } else {
+                downloadService.queueDownload(entry);
+              }
             } else {
               downloadService.queueDownload(entry);
             }

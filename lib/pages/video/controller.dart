@@ -1428,7 +1428,10 @@ class VideoDetailController extends GetxController
     );
   }
 
-  Future<void> onDownload(BuildContext context) async {
+  Future<void> onDownload(
+    BuildContext context, {
+    bool directDownload = false,
+  }) async {
     VideoDetailData? videoDetail;
     List<ugc.BaseEpisodeItem>? episodes;
     PgcInfoModel? pgcItem;
@@ -1466,10 +1469,12 @@ class VideoDetailController extends GetxController
       if (!context.mounted) {
         return;
       }
-      final Set<int> cidSet = downloadService.downloadList
-          .followedBy(downloadService.waitDownloadQueue)
-          .map((e) => e.cid)
-          .toSet();
+      final Set<int> cidSet = directDownload
+          ? downloadService.waitDownloadQueue.map((e) => e.cid).toSet()
+          : downloadService.downloadList
+                .followedBy(downloadService.waitDownloadQueue)
+                .map((e) => e.cid)
+                .toSet();
       final targetCid = isUgc && videoDetail?.hasSeason == true
           ? ugcIntroCtr.seasonCid ?? cid.value
           : cid.value;
@@ -1502,6 +1507,7 @@ class VideoDetailController extends GetxController
               heroTag: heroTag,
               ugcIntroController: isUgc ? ugcIntroCtr : null,
               cidSet: cidSet,
+              directDownload: directDownload,
             ),
           );
           return ModalBottomSheetLayout.width(child: child);

@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/episode.dart' as pgc;
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -46,6 +47,7 @@ class DownloadPanel extends StatefulWidget {
     required this.heroTag,
     this.ugcIntroController,
     required this.cidSet,
+    this.directDownload = false,
   });
 
   final int index;
@@ -57,6 +59,7 @@ class DownloadPanel extends StatefulWidget {
   final String heroTag;
   final UgcIntroController? ugcIntroController;
   final Set<int> cidSet;
+  final bool directDownload;
 
   @override
   State<DownloadPanel> createState() => _DownloadPanelState();
@@ -82,6 +85,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
   @override
   void initState() {
     super.initState();
+    if (widget.directDownload) {
+      _audioOnly = false;
+    }
     if (widget.index != -1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _listController.jumpToItem(
@@ -115,115 +121,177 @@ class _DownloadPanelState extends State<DownloadPanel> {
 
   Widget _buildHeader() {
     final textStyle = TextStyle(color: colorScheme.onSurfaceVariant);
-    return Padding(
-      padding: const .symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Text('画质 ', style: textStyle),
-                Builder(
-                  builder: (context) => PopupMenuButton<VideoQuality>(
-                    initialValue: _quality,
-                    onSelected: (value) {
-                      _quality = value;
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => VideoQuality.values
-                        .map(
-                          (e) => PopupMenuItem(value: e, child: Text(e.desc)),
-                        )
-                        .toList(),
-                    child: _buildPopupMenuChild(_quality.shortDesc),
-                  ),
-                ),
-                Text('  音质 ', style: textStyle),
-                Builder(
-                  builder: (context) => PopupMenuButton<AudioQuality>(
-                    initialValue: _audioQuality,
-                    onSelected: (value) {
-                      _audioQuality = value;
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => AudioQuality.values
-                        .map(
-                          (e) => PopupMenuItem(value: e, child: Text(e.desc)),
-                        )
-                        .toList(),
-                    child: _buildPopupMenuChild(_audioQuality.shortDesc),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Builder(
-            builder: (context) => iconButton(
-              size: 34,
-              iconSize: 20,
-              tooltip: '只缓存音频',
-              onPressed: () {
-                _audioOnly = !_audioOnly;
-                (context as Element).markNeedsBuild();
-              },
-              icon: Icon(
-                _audioOnly ? MdiIcons.musicCircle : MdiIcons.musicCircleOutline,
-                color: _audioOnly
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.outline,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.directDownload)
+          Padding(
+            padding: const .fromLTRB(16, 12, 16, 0),
+            child: Text(
+              PlatformUtils.isMobile
+                  ? '下载完成后自动合并为 MP4 并保存到相册'
+                  : '下载完成后自动合并为 MP4 并保存到下载目录',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ),
-          Builder(
-            builder: (context) => iconButton(
-              size: 34,
-              iconSize: 20,
-              tooltip: '缓存字幕/分段',
-              onPressed: () {
-                _downloadService.toggleCachePlayInfo();
-                (context as Element).markNeedsBuild();
-              },
-              icon: Icon(
-                _downloadService.cachePlayInfo
-                    ? Icons.subtitles_outlined
-                    : Icons.subtitles_off_outlined,
-                color: _downloadService.cachePlayInfo
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.outline,
-              ),
-            ),
-          ),
-          if (PlatformUtils.isMobile)
-            StreamBuilder(
-              stream: Connectivity().onConnectivityChanged,
-              builder: (context, snapshot) {
-                if (snapshot.data case final data?) {
-                  return Padding(
-                    padding: const .only(left: 6),
-                    child: Icon(
-                      data.contains(ConnectivityResult.wifi)
-                          ? Icons.wifi
-                          : Icons.signal_cellular_alt,
-                      size: 20,
-                      color: colorScheme.primary,
+        Padding(
+          padding: const .symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text('画质 ', style: textStyle),
+                    Builder(
+                      builder: (context) => PopupMenuButton<VideoQuality>(
+                        initialValue: _quality,
+                        onSelected: (value) {
+                          _quality = value;
+                          (context as Element).markNeedsBuild();
+                        },
+                        itemBuilder: (context) => VideoQuality.values
+                            .map(
+                              (e) =>
+                                  PopupMenuItem(value: e, child: Text(e.desc)),
+                            )
+                            .toList(),
+                        child: _buildPopupMenuChild(_quality.shortDesc),
+                      ),
                     ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            )
-          else if (kDebugMode)
-            Padding(
-              padding: const .only(left: 6),
-              child: Icon(
-                Icons.wifi,
-                size: 20,
-                color: colorScheme.primary,
+                    Text('  音质 ', style: textStyle),
+                    Builder(
+                      builder: (context) => PopupMenuButton<AudioQuality>(
+                        initialValue: _audioQuality,
+                        onSelected: (value) {
+                          _audioQuality = value;
+                          (context as Element).markNeedsBuild();
+                        },
+                        itemBuilder: (context) => AudioQuality.values
+                            .map(
+                              (e) =>
+                                  PopupMenuItem(value: e, child: Text(e.desc)),
+                            )
+                            .toList(),
+                        child: _buildPopupMenuChild(_audioQuality.shortDesc),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!widget.directDownload)
+                Builder(
+                  builder: (context) => iconButton(
+                    size: 34,
+                    iconSize: 20,
+                    tooltip: '只缓存音频',
+                    onPressed: () {
+                      _audioOnly = !_audioOnly;
+                      (context as Element).markNeedsBuild();
+                    },
+                    icon: Icon(
+                      _audioOnly
+                          ? MdiIcons.musicCircle
+                          : MdiIcons.musicCircleOutline,
+                      color: _audioOnly
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.outline,
+                    ),
+                  ),
+                ),
+              if (!widget.directDownload)
+                Builder(
+                  builder: (context) => iconButton(
+                    size: 34,
+                    iconSize: 20,
+                    tooltip: '缓存字幕/分段',
+                    onPressed: () {
+                      _downloadService.toggleCachePlayInfo();
+                      (context as Element).markNeedsBuild();
+                    },
+                    icon: Icon(
+                      _downloadService.cachePlayInfo
+                          ? Icons.subtitles_outlined
+                          : Icons.subtitles_off_outlined,
+                      color: _downloadService.cachePlayInfo
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.outline,
+                    ),
+                  ),
+                ),
+              if (PlatformUtils.isMobile)
+                StreamBuilder(
+                  stream: Connectivity().onConnectivityChanged,
+                  builder: (context, snapshot) {
+                    if (snapshot.data case final data?) {
+                      return Padding(
+                        padding: const .only(left: 6),
+                        child: Icon(
+                          data.contains(ConnectivityResult.wifi)
+                              ? Icons.wifi
+                              : Icons.signal_cellular_alt,
+                          size: 20,
+                          color: colorScheme.primary,
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                )
+              else if (kDebugMode)
+                Padding(
+                  padding: const .only(left: 6),
+                  child: Icon(
+                    Icons.wifi,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (widget.directDownload) _buildDirectProgress(),
+      ],
+    );
+  }
+
+  Widget _buildDirectProgress() {
+    return Obx(() {
+      final entry = _downloadService.curDownload.value;
+      if (entry == null || !entry.directDownload) {
+        return const SizedBox.shrink();
+      }
+      final status = entry.status;
+      final determinate =
+          status == DownloadStatus.downloading ||
+          status == DownloadStatus.audioDownloading;
+      final progress = entry.totalBytes == 0
+          ? null
+          : entry.downloadedBytes / entry.totalBytes;
+      return Padding(
+        padding: const .fromLTRB(16, 0, 16, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                value: determinate ? progress : null,
               ),
             ),
-        ],
-      ),
-    );
+            const SizedBox(width: 8),
+            Text(
+              status.message,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildPopupMenuChild(String text) {
@@ -364,6 +432,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             audioQuality: _audioQuality,
             seasonInfo: widget.videoDetail?.seasonInfo(indexInSeason),
             audioOnly: _audioOnly,
+            directDownload: widget.directDownload,
           );
           break;
         case ugc.EpisodeItem episode:
@@ -375,6 +444,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             audioQuality: _audioQuality,
             seasonInfo: widget.videoDetail?.seasonInfo(indexInSeason),
             audioOnly: _audioOnly,
+            directDownload: widget.directDownload,
           );
           break;
         case pgc.EpisodeItem episode:
@@ -385,10 +455,14 @@ class _DownloadPanelState extends State<DownloadPanel> {
             quality: _quality,
             audioQuality: _audioQuality,
             audioOnly: _audioOnly,
+            directDownload: widget.directDownload,
           );
           break;
       }
       cidSet.add(cid);
+      if (widget.directDownload && !isDownloadAll) {
+        SmartDialog.showToast('已开始下载，完成后自动合并为 MP4');
+      }
       return true;
     } catch (e, s) {
       Utils.reportError(e, s);
@@ -470,7 +544,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
                 if (episode.pages!.length > 1) {
                   isDownloadAll = await showConfirmDialog(
                     context: parentContext,
-                    title: const Text('确定缓存全部分 P？'),
+                    title: Text(
+                      widget.directDownload ? '确定下载全部分 P？' : '确定缓存全部分 P？',
+                    ),
                   );
                 }
               }
@@ -614,11 +690,13 @@ class _DownloadPanelState extends State<DownloadPanel> {
         child: Row(
           children: [
             _buildBottomBtn(
-              text: '缓存全部',
+              text: widget.directDownload ? '下载全部' : '缓存全部',
               onTap: () {
                 showConfirmDialog(
                   context: context,
-                  title: const Text('确定缓存全部？'),
+                  title: Text(
+                    widget.directDownload ? '确定下载全部？' : '确定缓存全部？',
+                  ),
                   onConfirm: () {
                     for (int i = 0; i < widget.episodes.length; i++) {
                       _onDownload(
@@ -628,6 +706,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
                       );
                     }
                     if (mounted) setState(() {});
+                    if (widget.directDownload) {
+                      SmartDialog.showToast('已开始下载全部');
+                    }
                   },
                 );
               },
@@ -640,7 +721,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
               ),
             ),
             _buildBottomBtn(
-              text: '查看缓存',
+              text: widget.directDownload ? '查看进度' : '查看缓存',
               onTap: () => Navigator.of(context).push(
                 GetPageRoute(page: () => const DownloadPage()),
               ),

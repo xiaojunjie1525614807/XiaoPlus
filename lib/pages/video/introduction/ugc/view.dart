@@ -518,6 +518,13 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
             text: '缓存',
             semanticsLabel: '缓存',
           ),
+          ActionItem(
+            icon: const Icon(Icons.download_rounded),
+            onTap: () =>
+                videoDetailCtr.onDownload(context, directDownload: true),
+            text: '下载',
+            semanticsLabel: '下载',
+          ),
           Obx(
             () => ActionItem(
               icon: const Icon(FontAwesomeIcons.clock),

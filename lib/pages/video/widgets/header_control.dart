@@ -296,6 +296,19 @@ class HeaderControlState extends State<HeaderControl>
                     ),
                     title: const Text('离线缓存', style: titleStyle),
                   ),
+                if (!isFileSource)
+                  ListTile(
+                    dense: true,
+                    onTap: () {
+                      Get.back();
+                      videoDetailCtr.onDownload(
+                        this.context,
+                        directDownload: true,
+                      );
+                    },
+                    leading: const Icon(Icons.file_download_outlined, size: 20),
+                    title: const Text('下载视频（MP4）', style: titleStyle),
+                  ),
                 if (widget.videoDetailCtr.cover.value.isNotEmpty)
                   ListTile(
                     dense: true,
@@ -1857,6 +1870,18 @@ class HeaderControlState extends State<HeaderControl>
             onTap: () => videoDetailCtr.onDownload(context),
             text: '缓存',
             semanticsLabel: '缓存',
+          ),
+        ),
+        SizedBox(
+          width: btnWidth,
+          height: btnHeight,
+          child: ActionItem(
+            expand: false,
+            icon: const Icon(Icons.download_rounded, color: Colors.white),
+            onTap: () =>
+                videoDetailCtr.onDownload(context, directDownload: true),
+            text: '下载',
+            semanticsLabel: '下载',
           ),
         ),
         SizedBox(

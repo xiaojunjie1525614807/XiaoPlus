@@ -522,6 +522,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.2"
+  ffmpeg_kit_flutter_new_min:
+    dependency: "direct main"
+    description:
+      name: ffmpeg_kit_flutter_new_min
+      sha256: "728adfc18f224aa8b3282bd580ba90d0c0d9ebdbd1d49e96a2db9bcbd56afa19"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.0.2"
+  ffmpeg_kit_flutter_new_platform_interface:
+    dependency: transitive
+    description:
+      name: ffmpeg_kit_flutter_new_platform_interface
+      sha256: "06eb218e3f377c6f2f1d172b7126fcf3782831503874c57cc742e699f591732a"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.0"
   file:
     dependency: transitive
     description:

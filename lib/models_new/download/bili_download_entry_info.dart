@@ -25,6 +25,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
   int mediaType;
   bool hasDashAudio;
   bool audioOnly;
+  bool directDownload;
   bool isCompleted;
   int totalBytes;
   int downloadedBytes;
@@ -189,6 +190,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     this.mediaType = 1,
     this.hasDashAudio = false,
     this.audioOnly = false,
+    this.directDownload = false,
     required this.isCompleted,
     required this.totalBytes,
     required this.downloadedBytes,
@@ -231,6 +233,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     mediaType: json['media_type'] as int,
     hasDashAudio: json['has_dash_audio'] as bool,
     audioOnly: json['audio_only'] ?? false,
+    directDownload: json['direct_download'] ?? false,
     isCompleted: json['is_completed'] as bool,
     totalBytes: json['total_bytes'] as int,
     downloadedBytes: json['downloaded_bytes'] as int,
@@ -281,6 +284,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     'media_type': mediaType,
     'has_dash_audio': hasDashAudio,
     'audio_only': audioOnly,
+    'direct_download': directDownload,
     'is_completed': isCompleted,
     'total_bytes': totalBytes,
     'downloaded_bytes': downloadedBytes,
@@ -547,6 +551,8 @@ enum DownloadStatus {
   audioDownloading('正在下载音频'),
   getDanmaku('获取弹幕'),
   getPlayUrl('获取播放地址'),
+  merging('正在合并音视频'),
+  saving('正在保存到相册'),
   //
   completed('下载完成'),
   failDownload('下载失败'),
@@ -561,5 +567,17 @@ enum DownloadStatus {
   final String message;
   const DownloadStatus(this.message);
 
-  bool get isDownloading => index <= 3;
+  bool get isDownloading =>
+      this == downloading ||
+      this == audioDownloading ||
+      this == getDanmaku ||
+      this == getPlayUrl ||
+      this == merging ||
+      this == saving;
+
+  bool get isNetworkDownloading =>
+      this == downloading ||
+      this == audioDownloading ||
+      this == getDanmaku ||
+      this == getPlayUrl;
 }
