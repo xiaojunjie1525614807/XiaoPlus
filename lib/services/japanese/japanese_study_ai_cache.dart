@@ -65,6 +65,14 @@ abstract final class JapaneseStudyAiCache {
     }
   }
 
+  static Future<bool> contains(String key) async {
+    try {
+      return File(_filePath(key)).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> save({
     required String key,
     required String model,

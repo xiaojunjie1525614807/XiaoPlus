@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/pages/setting/pages/japanese_study_cache_page.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
@@ -12,6 +13,7 @@ import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dar
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Settings for the Japanese study ASR engine and offline model.
@@ -848,6 +850,14 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                             child: const Text('清除 API Key'),
                           ),
                         if (_hasApiKey) const SizedBox(height: 10),
+                        FilledButton.tonalIcon(
+                          onPressed: () => Get.to(
+                            () => const JapaneseStudyCachePage(),
+                          ),
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: const Text('查看 AI 识别记录'),
+                        ),
+                        const SizedBox(height: 10),
                         OutlinedButton(
                           onPressed: _clearCache,
                           child: const Text('清除 AI 识别/分句/翻译缓存'),

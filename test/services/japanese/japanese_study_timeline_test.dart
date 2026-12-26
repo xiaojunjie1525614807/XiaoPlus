@@ -123,6 +123,22 @@ void main() {
       expect(result, hasLength(1));
       expect(result.single, same(cue));
     });
+
+    test('expands cues by the cached sentence pieces', () {
+      final cues = [
+        _cue(0, 1000, '短い'),
+        _cue(1000, 5000, 'バカだった野経よりいい並びだなこの目にあらがえない'),
+      ];
+      final expanded = JapaneseStudyTimeline.applySegments(cues, const {
+        1: ['バカだった', '野経よりいい並びだな', 'この目にあらがえない'],
+      });
+      expect(expanded, hasLength(4));
+      expect(expanded.first, same(cues.first));
+      expect(
+        expanded.skip(1).map((cue) => cue.text).toList(),
+        ['バカだった', '野経よりいい並びだな', 'この目にあらがえない'],
+      );
+    });
   });
 
   group('token highlighting', () {

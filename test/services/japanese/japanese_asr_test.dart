@@ -725,6 +725,40 @@ void main() {
       expect(loaded.single.end, const Duration(milliseconds: 900));
       expect(await JapaneseAsrCache.clearAll(), 1);
       expect(await JapaneseAsrCache.load('BV1test_1'), isNull);
+      await JapaneseAsrCache.save(
+        key: 'BV1test_1_local-kanaria',
+        cues: cues,
+        model: 'parakeet-kanaria-v1.0-q8',
+        title: 'テスト動画',
+        bvid: 'BV1test',
+        cid: 1,
+        aid: 2,
+        cover: 'https://example.com/cover.jpg',
+      );
+      await JapaneseAsrCache.save(
+        key: 'av42_123_local-haas',
+        cues: cues,
+        model: 'sherpa-onnx-nemo-haas-ja-v1.0-int8',
+      );
+      final scanned = await JapaneseAsrCache.scan();
+      expect(scanned, hasLength(2));
+      final withMetadata = scanned.firstWhere(
+        (entry) => entry.baseKey == 'BV1test_1',
+      );
+      expect(withMetadata.variant, 'local-kanaria');
+      expect(withMetadata.title, 'テスト動画');
+      expect(withMetadata.bvid, 'BV1test');
+      expect(withMetadata.cid, 1);
+      expect(withMetadata.aid, 2);
+      expect(withMetadata.cover, 'https://example.com/cover.jpg');
+      final legacyVideo = scanned.firstWhere(
+        (entry) => entry.baseKey == 'av42_123',
+      );
+      expect(legacyVideo.bvid, isNull);
+      expect(legacyVideo.aid, 42);
+      expect(legacyVideo.cid, 123);
+      expect(legacyVideo.title, isNull);
+      expect(await JapaneseAsrCache.clearAll(), 2);
 
       const aiCues = [
         JapaneseSubtitleCue(
@@ -748,6 +782,7 @@ void main() {
           grammarNotes: {0: '语法'},
         ),
       );
+      expect(await JapaneseStudyAiCache.contains(aiKey), isTrue);
       final aiLoaded = await JapaneseStudyAiCache.load(aiKey);
       expect(aiLoaded, isNotNull);
       expect(aiLoaded!.translations[0], '测试');
@@ -773,6 +808,17 @@ void main() {
         segmentationKey,
       );
       expect(segmentationLoaded?[0], ['テスト', 'です']);
+      await JapaneseStudySegmentationCache.save(
+        key: segmentationKey,
+        model: 'deepseek-chat',
+        segments: const {
+          0: ['テスト'],
+        },
+      );
+      final noSplit = await JapaneseStudySegmentationCache.load(
+        segmentationKey,
+      );
+      expect(noSplit?[0], ['テスト']);
       expect(await JapaneseStudySegmentationCache.clearAll(), 1);
     });
   });

@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/pages/fullscreen_sc.dart';
 import 'package:PiliPlus/pages/setting/pages/japanese_asr_setting.dart';
+import 'package:PiliPlus/pages/setting/pages/japanese_study_cache_page.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
@@ -271,6 +272,12 @@ List<SettingsModel> get playSettings => [
         'DeepSeek 自动分句、翻译与语法讲解',
     leading: const Icon(Icons.record_voice_over_outlined),
     onTap: (_, _) => Get.to(() => const JapaneseAsrSettingPage()),
+  ),
+  NormalModel(
+    title: 'AI 识别记录',
+    subtitle: '查看哪些视频已识别，以及各识别模型的 DeepSeek 分析状态',
+    leading: const Icon(Icons.fact_check_outlined),
+    onTap: (_, _) => Get.to(() => const JapaneseStudyCachePage()),
   ),
   if (PlatformUtils.isDesktop)
     SwitchModel(

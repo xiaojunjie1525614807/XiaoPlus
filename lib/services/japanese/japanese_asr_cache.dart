@@ -5,6 +5,36 @@ import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:path/path.dart' as path;
 
+/// One cached AI-recognition result, including the video metadata available
+/// when it was saved.
+class JapaneseAsrCacheEntry {
+  const JapaneseAsrCacheEntry({
+    required this.key,
+    required this.baseKey,
+    required this.variant,
+    required this.model,
+    required this.createdAt,
+    required this.cues,
+    this.title,
+    this.bvid,
+    this.cid,
+    this.aid,
+    this.cover,
+  });
+
+  final String key;
+  final String baseKey;
+  final String variant;
+  final String model;
+  final DateTime createdAt;
+  final List<JapaneseSubtitleCue> cues;
+  final String? title;
+  final String? bvid;
+  final int? cid;
+  final int? aid;
+  final String? cover;
+}
+
 /// Stores AI-recognized Japanese cues locally so a video only needs to be
 /// transcribed once.
 abstract final class JapaneseAsrCache {
@@ -26,24 +56,61 @@ abstract final class JapaneseAsrCache {
     }
   }
 
+  /// Lists all cached ASR entries, newest first.
+  ///
+  /// Files created before video metadata was stored still work: the bvid / cid
+  /// is recovered from the cache key and the title is filled in by the UI when
+  /// possible.
+  static Future<List<JapaneseAsrCacheEntry>> scan() async {
+    final directory = Directory(_directoryPath());
+    if (!directory.existsSync()) return const [];
+    final entries = <JapaneseAsrCacheEntry>[];
+    for (final entity in directory.listSync()) {
+      if (entity is! File || !entity.path.endsWith('.json')) continue;
+      try {
+        final decoded = jsonDecode(entity.readAsStringSync());
+        if (decoded is! Map) continue;
+        final cues = _parseCues(decoded['cues']);
+        if (cues.isEmpty) continue;
+        final key = path.basenameWithoutExtension(entity.path);
+        final (baseKey, variant) = _splitKey(key);
+        final (parsedBvid, parsedAid, parsedCid) = _parseVideoKey(baseKey);
+        final storedBvid = decoded['bvid']?.toString().trim() ?? '';
+        final storedTitle = decoded['title']?.toString().trim() ?? '';
+        final storedCover = decoded['cover']?.toString().trim() ?? '';
+        entries.add(
+          JapaneseAsrCacheEntry(
+            key: key,
+            baseKey: baseKey,
+            variant: variant,
+            model: decoded['model']?.toString() ?? '',
+            createdAt:
+                DateTime.tryParse(decoded['createdAt']?.toString() ?? '') ??
+                entity.lastModifiedSync().toUtc(),
+            cues: cues,
+            title: storedTitle.isEmpty ? null : storedTitle,
+            bvid: storedBvid.isNotEmpty ? storedBvid : parsedBvid,
+            cid: _toInt(decoded['cid']) ?? parsedCid,
+            aid: _toInt(decoded['aid']) ?? parsedAid,
+            cover: storedCover.isEmpty ? null : storedCover,
+          ),
+        );
+      } catch (_) {
+        // Ignore a damaged cache file and keep listing the rest.
+      }
+    }
+    entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return entries;
+  }
+
   static Future<List<JapaneseSubtitleCue>?> load(String key) async {
     try {
       final file = File(_filePath(key));
       if (!file.existsSync()) return null;
       final decoded = jsonDecode(file.readAsStringSync());
       final rawCues = decoded is Map ? decoded['cues'] : decoded;
-      if (rawCues is! List) return null;
-
-      final cues = <JapaneseSubtitleCue>[];
-      for (final item in rawCues) {
-        if (item is! Map) continue;
-        final start = _toDuration(item['start']);
-        final end = _toDuration(item['end']);
-        final text = item['text']?.toString().trim() ?? '';
-        if (text.isEmpty || end <= start) continue;
-        cues.add(JapaneseSubtitleCue(start: start, end: end, text: text));
-      }
-      cues.sort((a, b) => a.start.compareTo(b.start));
+      final cues = _parseCues(rawCues);
+      if (cues.isEmpty) return null;
       return cues;
     } catch (_) {
       return null;
@@ -54,6 +121,11 @@ abstract final class JapaneseAsrCache {
     required String key,
     required List<JapaneseSubtitleCue> cues,
     required String model,
+    String? title,
+    String? bvid,
+    int? cid,
+    int? aid,
+    String? cover,
   }) async {
     final file = File(_filePath(key));
     await file.parent.create(recursive: true);
@@ -61,6 +133,11 @@ abstract final class JapaneseAsrCache {
       'version': 1,
       'model': model,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      if (bvid != null && bvid.trim().isNotEmpty) 'bvid': bvid.trim(),
+      if (cid != null && cid > 0) 'cid': cid,
+      if (aid != null && aid > 0) 'aid': aid,
+      if (cover != null && cover.trim().isNotEmpty) 'cover': cover.trim(),
       'cues': [
         for (final cue in cues)
           <String, Object?>{
@@ -83,6 +160,47 @@ abstract final class JapaneseAsrCache {
     await directory.delete(recursive: true);
     return count;
   }
+
+  static List<JapaneseSubtitleCue> _parseCues(Object? rawCues) {
+    if (rawCues is! List) return const [];
+    final cues = <JapaneseSubtitleCue>[];
+    for (final item in rawCues) {
+      if (item is! Map) continue;
+      final start = _toDuration(item['start']);
+      final end = _toDuration(item['end']);
+      final text = item['text']?.toString().trim() ?? '';
+      if (text.isEmpty || end <= start) continue;
+      cues.add(JapaneseSubtitleCue(start: start, end: end, text: text));
+    }
+    cues.sort((a, b) => a.start.compareTo(b.start));
+    return cues;
+  }
+
+  static (String, String) _splitKey(String key) {
+    final first = key.indexOf('_');
+    if (first < 0) return (key, '');
+    final second = key.indexOf('_', first + 1);
+    if (second < 0) return (key, '');
+    return (key.substring(0, second), key.substring(second + 1));
+  }
+
+  static (String?, int?, int?) _parseVideoKey(String baseKey) {
+    final separator = baseKey.indexOf('_');
+    if (separator < 0) return (null, null, null);
+    final videoId = baseKey.substring(0, separator);
+    final cid = int.tryParse(baseKey.substring(separator + 1));
+    if (videoId.startsWith('av')) {
+      return (null, int.tryParse(videoId.substring(2)), cid);
+    }
+    return (videoId, null, cid);
+  }
+
+  static int? _toInt(Object? value) => switch (value) {
+    int value => value,
+    num value => value.toInt(),
+    String value => int.tryParse(value),
+    _ => null,
+  };
 
   static Duration _toDuration(Object? value) {
     final milliseconds = switch (value) {

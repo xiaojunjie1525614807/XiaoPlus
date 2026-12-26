@@ -85,6 +85,27 @@ abstract final class JapaneseStudyTimeline {
     return _buildCueSegments(cue, pieces);
   }
 
+  /// Expands each cue with the sentence pieces returned by [splitCueBySegments].
+  ///
+  /// Cues without a cached segmentation are kept unchanged. This is shared by
+  /// the study controller and the local cache inspector so both reconstruct the
+  /// same DeepSeek cache key.
+  static List<JapaneseSubtitleCue> applySegments(
+    List<JapaneseSubtitleCue> sourceCues,
+    Map<int, List<String>> segments,
+  ) {
+    final expanded = <JapaneseSubtitleCue>[];
+    for (var i = 0; i < sourceCues.length; i++) {
+      final parts = segments[i];
+      if (parts == null || parts.isEmpty) {
+        expanded.add(sourceCues[i]);
+      } else {
+        expanded.addAll(splitCueBySegments(sourceCues[i], parts));
+      }
+    }
+    return expanded;
+  }
+
   static List<JapaneseSubtitleCue> _buildCueSegments(
     JapaneseSubtitleCue cue,
     List<String> pieces,

@@ -47,7 +47,7 @@ abstract final class JapaneseStudySegmentationCache {
           for (final segment in rawSegments)
             if (segment is String && segment.trim().isNotEmpty) segment.trim(),
         ];
-        if (segments.length > 1) result[id] = segments;
+        if (segments.isNotEmpty) result[id] = segments;
       }
       return result.isEmpty ? null : result;
     } catch (_) {

@@ -461,9 +461,9 @@ class JapaneseStudyController extends GetxController {
         );
         for (var i = 0; i < missing.length; i++) {
           final parts = segments[i];
-          if (parts != null && parts.length > 1) {
-            result[missing[i]] = parts;
-          }
+          result[missing[i]] = parts != null && parts.length > 1
+              ? parts
+              : [sourceCues[missing[i]].text];
         }
         try {
           if (result.isNotEmpty) {
@@ -497,19 +497,7 @@ class JapaneseStudyController extends GetxController {
       }
     }
     if (!_isCurrent(runId)) return sourceCues;
-    if (result.isEmpty) return sourceCues;
-    final expanded = <JapaneseSubtitleCue>[];
-    for (var i = 0; i < sourceCues.length; i++) {
-      final parts = result[i];
-      if (parts == null || parts.isEmpty) {
-        expanded.add(sourceCues[i]);
-      } else {
-        expanded.addAll(
-          JapaneseStudyTimeline.splitCueBySegments(sourceCues[i], parts),
-        );
-      }
-    }
-    return expanded;
+    return JapaneseStudyTimeline.applySegments(sourceCues, result);
   }
 
   Future<JapaneseDeepSeekAnalysis> _translateWithDeepSeek(
@@ -547,7 +535,7 @@ class JapaneseStudyController extends GetxController {
     final cached = await JapaneseStudyAiCache.load(cacheKey);
     if (!_isCurrent(runId)) return empty;
     if (cached != null) {
-      translationSourceLabel.value = 'DeepSeek';
+      translationSourceLabel.value = 'DeepSeek（缓存）';
       return cached;
     }
 
@@ -662,6 +650,11 @@ class JapaneseStudyController extends GetxController {
           model: runtime.engine == JapaneseAsrEngine.local
               ? runtime.localModel!.id
               : config.model,
+          title: _videoTitle,
+          bvid: _video.bvid,
+          cid: _video.cid.value,
+          aid: _video.aid,
+          cover: _video.cover.value,
         );
       } catch (_) {
         // A cache write failure should not throw away a successful result.
@@ -685,6 +678,18 @@ class JapaneseStudyController extends GetxController {
       aid: _video.aid,
       cid: cid,
     );
+  }
+
+  String? get _videoTitle {
+    final raw = _video.args['title'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    try {
+      final title = _video.isUgc
+          ? _video.ugcIntroCtr.videoDetail.value.title
+          : _video.pgcIntroCtr.videoDetail.value.title;
+      if (title != null && title.trim().isNotEmpty) return title.trim();
+    } catch (_) {}
+    return null;
   }
 
   String? _asrCacheKeyFor(JapaneseAsrRuntime runtime) {
