@@ -2,12 +2,66 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Configuration for the Alibaba Cloud Bailian ASR engine.
+enum JapaneseAsrEngine { auto, local, cloud }
+
+extension JapaneseAsrEngineLabels on JapaneseAsrEngine {
+  String get label => switch (this) {
+    JapaneseAsrEngine.auto => '自动（本地优先）',
+    JapaneseAsrEngine.local => '本地离线',
+    JapaneseAsrEngine.cloud => '云端百炼',
+  };
+}
+
+JapaneseAsrEngine japaneseAsrEngineFromStorage(Object? value) {
+  final name = value?.toString();
+  for (final engine in JapaneseAsrEngine.values) {
+    if (engine.name == name) return engine;
+  }
+  return JapaneseAsrEngine.auto;
+}
+
+class JapaneseAsrRuntime {
+  const JapaneseAsrRuntime({
+    required this.engine,
+    required this.localModelInstalled,
+  });
+
+  final JapaneseAsrEngine engine;
+  final bool localModelInstalled;
+}
+
+/// Resolves the engine that can actually run right now.
+///
+/// Prefer the installed offline model in auto mode, then fall back to the
+/// cloud. Returns null when the selected mode has no usable engine.
+JapaneseAsrRuntime? resolveJapaneseAsrRuntime({
+  required JapaneseAsrConfig config,
+  required bool localModelInstalled,
+}) {
+  final engine = switch (config.engine) {
+    JapaneseAsrEngine.auto =>
+      localModelInstalled
+          ? JapaneseAsrEngine.local
+          : (config.isCloudConfigured ? JapaneseAsrEngine.cloud : null),
+    JapaneseAsrEngine.local =>
+      localModelInstalled ? JapaneseAsrEngine.local : null,
+    JapaneseAsrEngine.cloud =>
+      config.isCloudConfigured ? JapaneseAsrEngine.cloud : null,
+  };
+  if (engine == null) return null;
+  return JapaneseAsrRuntime(
+    engine: engine,
+    localModelInstalled: localModelInstalled,
+  );
+}
+
+/// Configuration for the Japanese ASR engine (local or cloud).
 class JapaneseAsrConfig {
   const JapaneseAsrConfig({
     required this.baseUrl,
     required this.model,
     required this.apiKey,
+    this.engine = JapaneseAsrEngine.auto,
   });
 
   static const String defaultModel = 'qwen3-asr-flash';
@@ -16,9 +70,12 @@ class JapaneseAsrConfig {
   final String baseUrl;
   final String model;
   final String apiKey;
+  final JapaneseAsrEngine engine;
 
-  bool get isConfigured =>
+  bool get isCloudConfigured =>
       apiKey.isNotEmpty && baseUrl.isNotEmpty && model.isNotEmpty;
+
+  bool get isConfigured => isCloudConfigured;
 
   String get chatCompletionsUrl => '$baseUrl/chat/completions';
 
@@ -94,10 +151,14 @@ abstract final class JapaneseAsrSettings {
           defaultValue: JapaneseAsrConfig.defaultModel,
         ) as String? ??
         JapaneseAsrConfig.defaultModel;
+    final engine = japaneseAsrEngineFromStorage(
+      GStorage.setting.get(SettingBoxKey.japaneseAsrEngine),
+    );
     return JapaneseAsrConfig(
       baseUrl: baseUrl,
       model: model.isEmpty ? JapaneseAsrConfig.defaultModel : model,
       apiKey: await _readApiKey(),
+      engine: engine,
     );
   }
 
@@ -105,18 +166,18 @@ abstract final class JapaneseAsrSettings {
     required String baseUrl,
     required String model,
     String? apiKey,
+    JapaneseAsrEngine? engine,
   }) async {
-    final normalizedBaseUrl = JapaneseAsrConfig.normalizeBaseUrl(baseUrl);
-    if (normalizedBaseUrl.isEmpty) {
-      throw const FormatException('请填写 API Host');
-    }
+    final normalizedBaseUrl = baseUrl.trim().isEmpty
+        ? ''
+        : JapaneseAsrConfig.normalizeBaseUrl(baseUrl);
     final trimmedModel = model.trim();
-    if (trimmedModel.isEmpty) {
-      throw const FormatException('请填写模型名');
-    }
     await GStorage.setting.putAll(<String, dynamic>{
       SettingBoxKey.japaneseAsrBaseUrl: normalizedBaseUrl,
-      SettingBoxKey.japaneseAsrModel: trimmedModel,
+      SettingBoxKey.japaneseAsrModel: trimmedModel.isEmpty
+          ? JapaneseAsrConfig.defaultModel
+          : trimmedModel,
+      SettingBoxKey.japaneseAsrEngine: (engine ?? JapaneseAsrEngine.auto).name,
     });
     final key = apiKey?.trim();
     if (key != null && key.isNotEmpty) {
@@ -147,6 +208,7 @@ abstract final class JapaneseAsrSettings {
     await GStorage.setting.putAll(<String, dynamic>{
       SettingBoxKey.japaneseAsrBaseUrl: '',
       SettingBoxKey.japaneseAsrModel: JapaneseAsrConfig.defaultModel,
+      SettingBoxKey.japaneseAsrEngine: JapaneseAsrEngine.auto.name,
     });
   }
 

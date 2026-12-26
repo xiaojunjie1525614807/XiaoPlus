@@ -6,11 +6,115 @@ import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_service.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('ASR engine resolution', () {
+    JapaneseAsrConfig config({
+      JapaneseAsrEngine engine = JapaneseAsrEngine.auto,
+      bool cloudConfigured = true,
+    }) {
+      return JapaneseAsrConfig(
+        baseUrl: cloudConfigured
+            ? 'https://example.com/compatible-mode/v1'
+            : '',
+        model: 'qwen3-asr-flash',
+        apiKey: cloudConfigured ? 'test-key' : '',
+        engine: engine,
+      );
+    }
+
+    test('defaults to auto', () {
+      expect(config().engine, JapaneseAsrEngine.auto);
+    });
+
+    test('auto prefers an installed local model', () {
+      final runtime = resolveJapaneseAsrRuntime(
+        config: config(),
+        localModelInstalled: true,
+      );
+      expect(runtime?.engine, JapaneseAsrEngine.local);
+    });
+
+    test('auto falls back to cloud when local is not installed', () {
+      final runtime = resolveJapaneseAsrRuntime(
+        config: config(),
+        localModelInstalled: false,
+      );
+      expect(runtime?.engine, JapaneseAsrEngine.cloud);
+    });
+
+    test('auto returns null when neither engine is ready', () {
+      expect(
+        resolveJapaneseAsrRuntime(
+          config: config(cloudConfigured: false),
+          localModelInstalled: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('local mode does not silently fall back to cloud', () {
+      expect(
+        resolveJapaneseAsrRuntime(
+          config: config(engine: JapaneseAsrEngine.local),
+          localModelInstalled: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('cloud mode does not silently fall back to local', () {
+      expect(
+        resolveJapaneseAsrRuntime(
+          config: config(
+            engine: JapaneseAsrEngine.cloud,
+            cloudConfigured: false,
+          ),
+          localModelInstalled: true,
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('local Moonshine metadata', () {
+    test('declares the three required files with the expected size', () {
+      expect(
+        JapaneseLocalAsrModel.files.map((file) => file.name).toSet(),
+        {'encoder_model.ort', 'decoder_model_merged.ort', 'tokens.txt'},
+      );
+      expect(
+        JapaneseLocalAsrModel.files.fold<int>(
+          0,
+          (sum, file) => sum + file.size,
+        ),
+        JapaneseLocalAsrModel.expectedBytes,
+      );
+      expect(
+        JapaneseLocalAsrModel.urlFor('tokens.txt'),
+        endsWith('/tokens.txt'),
+      );
+    });
+  });
+
+  group('local PCM conversion', () {
+    test('converts little-endian signed 16-bit PCM to normalized floats', () {
+      final samples = pcm16ToFloat32(
+        Uint8List.fromList([0, 0, 0x00, 0x40, 0x00, 0xC0, 0xFF, 0x7F]),
+      );
+      expect(samples, hasLength(4));
+      expect(samples[0], 0);
+      expect(samples[1], closeTo(0.5, 1e-6));
+      expect(samples[2], closeTo(-0.5, 1e-6));
+      expect(samples[3], closeTo(32767 / 32768, 1e-6));
+    });
+  });
+
   group('API URL normalization', () {
     test('accepts an API host and appends the compatible-mode path', () {
       expect(

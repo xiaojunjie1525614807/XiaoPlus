@@ -7,6 +7,9 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:dio/dio.dart';
@@ -85,12 +88,22 @@ class JapaneseAsrService {
     required String audioUrl,
     required String referer,
     required JapaneseAsrConfig config,
+    required JapaneseAsrEngine engine,
     required JapaneseAsrCancelToken cancelToken,
     required void Function(String status) onStatus,
     required void Function(int done, int total) onProgress,
   }) async {
-    if (!config.isConfigured) {
+    if (engine == JapaneseAsrEngine.auto) {
+      throw const JapaneseAsrException('请先选择本地或云端识别方式');
+    }
+    if (engine == JapaneseAsrEngine.cloud && !config.isCloudConfigured) {
       throw const JapaneseAsrException('请先在设置中配置百炼 API Host 和 API Key');
+    }
+    if (engine == JapaneseAsrEngine.local &&
+        !await JapaneseLocalAsrModel.isInstalled()) {
+      throw const JapaneseAsrException(
+        '本地 Moonshine 模型尚未下载，请先在设置中下载模型',
+      );
     }
     if (audioUrl.trim().isEmpty) {
       throw const JapaneseAsrException('当前视频没有可用的音轨');
@@ -148,6 +161,23 @@ class JapaneseAsrService {
 
       onProgress(0, segments.length);
       onStatus('正在识别日语语音…');
+      if (engine == JapaneseAsrEngine.local) {
+        onStatus('正在加载本地日语模型…');
+        final localSession = await JapaneseLocalAsrSession.open();
+        try {
+          return await _transcribeLocally(
+            session: localSession,
+            segments: segments,
+            pcmFile: pcmFile,
+            byteLength: byteLength,
+            cancelToken: cancelToken,
+            onProgress: onProgress,
+            onStatus: onStatus,
+          );
+        } finally {
+          await localSession.close();
+        }
+      }
       final client = _clientFactory(config);
       final cues = <JapaneseSubtitleCue>[];
       final raf = await pcmFile.open();
@@ -217,6 +247,13 @@ class JapaneseAsrService {
       return cues;
     } on JapaneseAsrCancelled {
       rethrow;
+    } on JapaneseLocalAsrCancelled {
+      throw const JapaneseAsrCancelled();
+    } on JapaneseLocalAsrException catch (e) {
+      if (cancelToken.isCancelled) {
+        throw const JapaneseAsrCancelled();
+      }
+      throw JapaneseAsrException(e.message);
     } on QwenAsrException {
       rethrow;
     } on JapaneseAsrException {
@@ -235,6 +272,47 @@ class JapaneseAsrService {
         await jobDir.delete(recursive: true);
       } catch (_) {}
     }
+  }
+
+  Future<List<JapaneseSubtitleCue>> _transcribeLocally({
+    required JapaneseLocalAsrSession session,
+    required List<JapaneseAsrAudioSegment> segments,
+    required File pcmFile,
+    required int byteLength,
+    required JapaneseAsrCancelToken cancelToken,
+    required void Function(String status) onStatus,
+    required void Function(int done, int total) onProgress,
+  }) async {
+    final cues = <JapaneseSubtitleCue>[];
+    final raf = await pcmFile.open();
+    try {
+      onStatus('正在离线识别日语语音…');
+      for (var i = 0; i < segments.length; i++) {
+        if (cancelToken.isCancelled) throw const JapaneseAsrCancelled();
+        final segment = segments[i];
+        final pcm = await _readSegment(raf, segment, byteLength);
+        if (pcm.isNotEmpty) {
+          final raw = await session.transcribePcm(pcm);
+          final text = QwenAsrClient.extractText(raw);
+          if (text.isNotEmpty) {
+            cues.add(
+              JapaneseSubtitleCue(
+                start: segment.start,
+                end: segment.end,
+                text: text,
+              ),
+            );
+          }
+        }
+        onProgress(i + 1, segments.length);
+      }
+    } finally {
+      await raf.close();
+    }
+    if (cues.isEmpty) {
+      throw const JapaneseAsrException('未识别到日语文字');
+    }
+    return cues;
   }
 
   Future<String> _retrySegment(

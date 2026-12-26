@@ -202,7 +202,8 @@ abstract final class SettingBoxKey {
       subtitleFontWeight = 'subtitleFontWeight';
 
   static const String japaneseAsrBaseUrl = 'japaneseAsrBaseUrl',
-      japaneseAsrModel = 'japaneseAsrModel';
+      japaneseAsrModel = 'japaneseAsrModel',
+      japaneseAsrEngine = 'japaneseAsrEngine';
 
   static const String webdavUri = 'webdavUri',
       webdavUsername = 'webdavUsername',

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
+import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
@@ -162,9 +163,11 @@ class _StudyLoading extends StatelessWidget {
               ],
               const SizedBox(height: 14),
               Text(
-                controller.usingAsr.value
-                    ? '音频由阿里云百炼识别，字幕分析在本机完成'
-                    : '字幕分析在设备本地完成',
+                switch (controller.activeAsrEngine.value) {
+                  JapaneseAsrEngine.local => '音频在本机离线识别，字幕分析在本机完成',
+                  JapaneseAsrEngine.cloud => '音频由阿里云百炼识别，字幕分析在本机完成',
+                  _ => '字幕分析在设备本地完成',
+                },
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
                   fontSize: 11,
