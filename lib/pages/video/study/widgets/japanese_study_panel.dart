@@ -1,0 +1,510 @@
+import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
+import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
+
+/// Main panel that replaces the introduction/comment area while study mode is
+/// active on the video page.
+class JapaneseStudyPanel extends StatelessWidget {
+  const JapaneseStudyPanel({super.key, required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      if (!controller.enabled.value) return const SizedBox.shrink();
+      final loading = controller.loading.value;
+      final error = controller.error.value;
+      final lines = controller.lines.value;
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: Column(
+          children: [
+            _StudyHeader(controller: controller),
+            Expanded(
+              child: loading
+                  ? _StudyLoading(controller: controller)
+                  : error != null
+                  ? _StudyError(controller: controller, message: error)
+                  : lines == null
+                  ? const SizedBox.shrink()
+                  : _StudyContent(controller: controller),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+class _StudyHeader extends StatelessWidget {
+  const _StudyHeader({required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Obx(() {
+      final jp = controller.japaneseTrack.value;
+      final zh = controller.chineseTrack.value;
+      final jpLabel = jp?.lanDoc ?? jp?.lan ?? '日语';
+      final zhLabel = zh == null ? '未找到中文字幕' : (zh.lanDoc ?? zh.lan);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border(
+            bottom: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: .45),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+          child: Row(
+            children: [
+              Icon(Icons.translate, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '日语学习',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      '原文：$jpLabel · 翻译：$zhLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '退出日语学习',
+                visualDensity: VisualDensity.compact,
+                onPressed: controller.stop,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _StudyLoading extends StatelessWidget {
+  const _StudyLoading({required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Obx(() {
+      final total = controller.total.value;
+      final progress = controller.progress.value;
+      final status = controller.status.value ?? '正在准备…';
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 30,
+                height: 30,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                status,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              if (total > 0) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: 220,
+                  child: LinearProgressIndicator(
+                    value: progress / total,
+                    minHeight: 5,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  '$progress / $total',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Text(
+                '字幕分析在设备本地完成',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _StudyError extends StatelessWidget {
+  const _StudyError({required this.controller, required this.message});
+
+  final JapaneseStudyController controller;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 36, color: scheme.error),
+            const SizedBox(height: 12),
+            Text(
+              '日语字幕处理失败',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.tonal(
+                  onPressed: controller.retry,
+                  child: const Text('重试'),
+                ),
+                OutlinedButton(
+                  onPressed: controller.stop,
+                  child: const Text('退出'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StudyContent extends StatefulWidget {
+  const _StudyContent({required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  State<_StudyContent> createState() => _StudyContentState();
+}
+
+class _StudyContentState extends State<_StudyContent> {
+  final ScrollController _scrollController = ScrollController();
+  final ListController _listController = ListController();
+  int _lastScrolledIndex = -1;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _listController.dispose();
+    super.dispose();
+  }
+
+  void _maybeFollowCurrent(int currentIndex) {
+    if (currentIndex < 0 || currentIndex == _lastScrolledIndex) return;
+    _lastScrolledIndex = currentIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_scrollController.hasClients ||
+          !_listController.isAttached) {
+        return;
+      }
+      _listController.jumpToItem(
+        index: currentIndex,
+        scrollController: _scrollController,
+        alignment: .32,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return Obx(() {
+      final lines = controller.lines.value;
+      if (lines == null) return const SizedBox.shrink();
+      final currentIndex = controller.currentIndex.value;
+      final showFurigana = controller.showFurigana.value;
+      final showRomaji = controller.showRomaji.value;
+      final showPosColors = controller.showPosColors.value;
+      final showTranslation = controller.showTranslation.value;
+      _maybeFollowCurrent(currentIndex);
+
+      final bottomInset = MediaQuery.paddingOf(context).bottom;
+      return Column(
+        children: [
+          _StudyOptions(controller: controller),
+          Expanded(
+            child: SuperListView.builder(
+              controller: _scrollController,
+              listController: _listController,
+              padding: EdgeInsets.fromLTRB(12, 6, 12, 20 + bottomInset),
+              itemCount: lines.length,
+              itemBuilder: (context, index) {
+                final line = lines[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: JapaneseStudyLineView(
+                    key: ValueKey(index),
+                    line: line,
+                    highlighted: index == currentIndex,
+                    showFurigana: showFurigana,
+                    showRomaji: showRomaji,
+                    showPosColors: showPosColors,
+                    showTranslation: showTranslation,
+                    onTap: () => controller.seekTo(index),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
+class _StudyOptions extends StatelessWidget {
+  const _StudyOptions({required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 10, 2),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _StudyToggle(
+            label: '假名',
+            selected: controller.showFurigana.value,
+            onTap: controller.showFurigana.toggle,
+          ),
+          _StudyToggle(
+            label: '罗马音',
+            selected: controller.showRomaji.value,
+            onTap: controller.showRomaji.toggle,
+          ),
+          _StudyToggle(
+            label: '词性',
+            selected: controller.showPosColors.value,
+            onTap: controller.showPosColors.toggle,
+          ),
+          _StudyToggle(
+            label: '翻译',
+            selected: controller.showTranslation.value,
+            onTap: controller.showTranslation.toggle,
+          ),
+          IconButton(
+            tooltip: '词性颜色说明',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: () => _showPosLegend(context),
+            icon: const Icon(Icons.info_outline, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StudyToggle extends StatelessWidget {
+  const _StudyToggle({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.secondaryContainer : Colors.transparent,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? scheme.secondary.withValues(alpha: .55)
+              : scheme.outlineVariant.withValues(alpha: .8),
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showPosLegend(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      return AlertDialog(
+        title: const Text('词性颜色'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final entry in JapanesePosColors.palette.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: entry.value,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const SizedBox(width: 14, height: 14),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        entry.key,
+                        style: TextStyle(color: scheme.onSurface),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                '标点符号等未着色的词没有匹配到上面的词性。',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Subtitle overlay shown while study mode is active in fullscreen.
+class JapaneseStudyOverlay extends StatelessWidget {
+  const JapaneseStudyOverlay({
+    super.key,
+    required this.controller,
+    this.bottom = 28,
+  });
+
+  final JapaneseStudyController controller;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final lines = controller.lines.value;
+      if (lines == null || lines.isEmpty) return const SizedBox.shrink();
+      final index = controller.currentIndex.value;
+      if (index < 0 || index >= lines.length) return const SizedBox.shrink();
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: JapaneseStudyLineView(
+              line: lines[index],
+              highlighted: false,
+              showFurigana: controller.showFurigana.value,
+              showRomaji: controller.showRomaji.value,
+              showPosColors: controller.showPosColors.value,
+              showTranslation: controller.showTranslation.value,
+              dense: true,
+              onVideo: true,
+              showTime: false,
+              backgroundColor: const Color(0xD91A1A1A),
+              foregroundColor: Colors.white,
+              secondaryColor: Colors.white70,
+              padding: const EdgeInsets.fromLTRB(14, 7, 14, 10),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}

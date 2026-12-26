@@ -600,6 +600,25 @@ class HeaderControlState extends State<HeaderControl>
                 ),
                 ListTile(
                   dense: true,
+                  onTap: () {
+                    Get.back();
+                    final study = videoDetailCtr.japaneseStudy;
+                    if (study.enabled.value) {
+                      study.stop();
+                    } else {
+                      study.start();
+                    }
+                  },
+                  leading: const Icon(Icons.translate, size: 20),
+                  title: Text(
+                    videoDetailCtr.japaneseStudy.enabled.value
+                        ? '退出日语学习'
+                        : '日语学习模式',
+                    style: titleStyle,
+                  ),
+                ),
+                ListTile(
+                  dense: true,
                   onTap: () async {
                     Get.back();
                     try {
