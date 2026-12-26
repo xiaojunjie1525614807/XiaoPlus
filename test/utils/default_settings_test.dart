@@ -20,9 +20,11 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
-  test('search trending and discovery are off by default', () {
+  test('search recommendations are off by default', () {
     expect(Pref.enableTrending, isFalse);
     expect(Pref.enableSearchRcmd, isFalse);
+    expect(Pref.searchSuggestion, isFalse);
+    expect(Pref.enableSearchWord, isFalse);
   });
 
   test('recommendation whitelist always includes built-in words', () {

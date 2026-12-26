@@ -506,7 +506,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.mainTabBarView, defaultValue: false);
 
   static bool get searchSuggestion =>
-      _setting.get(SettingBoxKey.searchSuggestion, defaultValue: true);
+      _setting.get(SettingBoxKey.searchSuggestion, defaultValue: false);
 
   static bool get showDecorate =>
       _setting.get(SettingBoxKey.showDecorate, defaultValue: true);

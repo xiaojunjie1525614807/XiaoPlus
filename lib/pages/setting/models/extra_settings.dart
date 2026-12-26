@@ -121,7 +121,7 @@ List<SettingsModel> get extraSettings => [
     title: '搜索建议',
     leading: Icon(Icons.search),
     setKey: SettingBoxKey.searchSuggestion,
-    defaultVal: true,
+    defaultVal: false,
   ),
   const SwitchModel(
     title: '记录搜索历史',
