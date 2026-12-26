@@ -3,13 +3,33 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/dns_resolver.dart';
 
-/// Custom [HttpClient.connectionFactory] for API hosts whose system DNS
+/// Custom [HttpClient.connectionFactory] for Bilibili hosts whose system DNS
 /// answers are known to be unreliable on some networks.
 ///
 /// Cached host names keep their original SNI and certificate validation; only
 /// the IP address used for the socket changes.
 abstract final class ApiDnsConnector {
-  static const Set<String> hosts = {'api.bilibili.com'};
+  static const List<String> _hostSuffixes = [
+    '.bilibili.com',
+    '.bilibili.cn',
+    '.bilibili.tv',
+    '.bilivideo.com',
+    '.bilivideo.cn',
+    '.hdslb.com',
+    '.biliapi.net',
+    '.biliapi.com',
+    '.biliapi.cn',
+  ];
+
+  static const Set<String> _hosts = {
+    'bilibili.com',
+    'bilibili.cn',
+    'bilibili.tv',
+    'b23.tv',
+  };
+
+  static bool isSupportedHost(String host) =>
+      _hosts.contains(host) || _hostSuffixes.any(host.endsWith);
 
   static Future<ConnectionTask<Socket>> connectionFactory(
     Uri uri,
@@ -19,7 +39,7 @@ abstract final class ApiDnsConnector {
     if (proxyHost != null) {
       return Socket.startConnect(proxyHost, proxyPort ?? uri.port);
     }
-    if (hosts.contains(uri.host)) {
+    if (isSupportedHost(uri.host)) {
       final addresses = await ApiDnsResolver.resolve(uri.host);
       if (addresses.isNotEmpty) {
         try {

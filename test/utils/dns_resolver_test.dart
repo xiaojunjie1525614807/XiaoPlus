@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:PiliPlus/http/api_connection.dart';
 import 'package:PiliPlus/http/dns_resolver.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,5 +64,21 @@ void main() {
       expectedId: 0x1234,
     );
     expect(addrs, isEmpty);
+  });
+
+  test('covers Bilibili API and CDN hosts', () {
+    for (final host in [
+      'api.bilibili.com',
+      'app.bilibili.com',
+      'api.live.bilibili.com',
+      'upos-sz-mirrorcos.bilivideo.com',
+      'i0.hdslb.com',
+      'api.biliapi.net',
+      'b23.tv',
+    ]) {
+      expect(ApiDnsConnector.isSupportedHost(host), isTrue, reason: host);
+    }
+    expect(ApiDnsConnector.isSupportedHost('example.com'), isFalse);
+    expect(ApiDnsConnector.isSupportedHost('notbilibili.com'), isFalse);
   });
 }
