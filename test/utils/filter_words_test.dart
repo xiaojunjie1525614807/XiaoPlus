@@ -7,13 +7,43 @@ void main() {
       final regex = FilterWords.compile('');
 
       expect(regex.hasMatch('普通标题'), isFalse);
-      for (final word in ['中', '辱', '美', '港', '塌', '台', '臺', '老']) {
+      for (final word in [
+        '中国',
+        '辱',
+        '美国',
+        '港',
+        '塌',
+        '台',
+        '臺',
+        '老',
+        '争议',
+        '右',
+        '扒',
+        '瓜',
+        '中美',
+        '中日',
+        '中韩',
+        '两岸',
+        'RH',
+        'rh',
+        'ru',
+        '华',
+      ]) {
         expect(
           regex.hasMatch('前缀 $word 后缀'),
           isTrue,
           reason: '内置词 $word 应该生效',
         );
       }
+    });
+
+    test('standalone 中 or 美 no longer triggers filtering', () {
+      final regex = FilterWords.compile('');
+
+      expect(regex.hasMatch('居中'), isFalse);
+      expect(regex.hasMatch('美好'), isFalse);
+      expect(regex.hasMatch('中国'), isTrue);
+      expect(regex.hasMatch('美国'), isTrue);
     });
 
     test('combines user patterns with the built-in words', () {
