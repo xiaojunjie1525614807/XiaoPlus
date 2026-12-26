@@ -21,3 +21,6 @@ const List<({Color color, String label})> colorThemeTypes = [
   (color: Colors.brown, label: '棕色'),
   (color: Colors.grey, label: '灰色'),
 ];
+
+/// Index of [Colors.deepPurple] in [colorThemeTypes].
+const int defaultThemeColorIndex = 15;
