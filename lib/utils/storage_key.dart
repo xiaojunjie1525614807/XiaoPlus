@@ -203,7 +203,8 @@ abstract final class SettingBoxKey {
 
   static const String japaneseAsrBaseUrl = 'japaneseAsrBaseUrl',
       japaneseAsrModel = 'japaneseAsrModel',
-      japaneseAsrEngine = 'japaneseAsrEngine';
+      japaneseAsrEngine = 'japaneseAsrEngine',
+      japaneseAsrLocalModel = 'japaneseAsrLocalModel';
 
   static const String japaneseDeepSeekBaseUrl = 'japaneseDeepSeekBaseUrl',
       japaneseDeepSeekModel = 'japaneseDeepSeekModel',

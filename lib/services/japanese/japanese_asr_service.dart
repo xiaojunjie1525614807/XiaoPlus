@@ -79,9 +79,12 @@ class JapaneseAsrService {
     required String bvid,
     required int aid,
     required int cid,
+    String? variant,
   }) {
     final id = bvid.trim().isNotEmpty ? bvid.trim() : 'av$aid';
-    return '${id}_$cid';
+    final base = '${id}_$cid';
+    final suffix = variant?.trim() ?? '';
+    return suffix.isEmpty ? base : '${base}_$suffix';
   }
 
   Future<List<JapaneseSubtitleCue>> transcribe({
@@ -89,6 +92,7 @@ class JapaneseAsrService {
     required String referer,
     required JapaneseAsrConfig config,
     required JapaneseAsrEngine engine,
+    JapaneseLocalAsrModel? localModel,
     required JapaneseAsrCancelToken cancelToken,
     required void Function(String status) onStatus,
     required void Function(int done, int total) onProgress,
@@ -99,11 +103,15 @@ class JapaneseAsrService {
     if (engine == JapaneseAsrEngine.cloud && !config.isCloudConfigured) {
       throw const JapaneseAsrException('请先在设置中配置百炼 API Host 和 API Key');
     }
-    if (engine == JapaneseAsrEngine.local &&
-        !await JapaneseLocalAsrModel.isInstalled()) {
-      throw const JapaneseAsrException(
-        '本地 Moonshine 模型尚未下载，请先在设置中下载模型',
-      );
+    if (engine == JapaneseAsrEngine.local) {
+      if (localModel == null) {
+        throw const JapaneseAsrException('未选择本地识别模型');
+      }
+      if (!await localModel.isInstalled()) {
+        throw JapaneseAsrException(
+          '本地 ${localModel.displayName} 模型尚未下载，请先在设置中下载模型',
+        );
+      }
     }
     if (audioUrl.trim().isEmpty) {
       throw const JapaneseAsrException('当前视频没有可用的音轨');
@@ -162,8 +170,8 @@ class JapaneseAsrService {
       onProgress(0, segments.length);
       onStatus('正在识别日语语音…');
       if (engine == JapaneseAsrEngine.local) {
-        onStatus('正在加载本地日语模型…');
-        final localSession = await JapaneseLocalAsrSession.open();
+        onStatus('正在加载本地 ${localModel!.displayName} 模型…');
+        final localSession = await JapaneseLocalAsrSession.open(localModel);
         try {
           return await _transcribeLocally(
             session: localSession,

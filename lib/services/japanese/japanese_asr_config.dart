@@ -1,5 +1,6 @@
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 enum JapaneseAsrEngine { auto, local, cloud }
@@ -23,35 +24,74 @@ JapaneseAsrEngine japaneseAsrEngineFromStorage(Object? value) {
 class JapaneseAsrRuntime {
   const JapaneseAsrRuntime({
     required this.engine,
-    required this.localModelInstalled,
+    this.localModel,
+    required this.cacheVariant,
   });
 
   final JapaneseAsrEngine engine;
-  final bool localModelInstalled;
+  final JapaneseLocalAsrModel? localModel;
+  final String cacheVariant;
 }
 
 /// Resolves the engine that can actually run right now.
 ///
-/// Prefer the installed offline model in auto mode, then fall back to the
-/// cloud. Returns null when the selected mode has no usable engine.
+/// Auto mode prefers the selected local model, then another installed local
+/// model, then the cloud. Local mode only uses the selected model. Returns
+/// null when the selected mode has no usable engine.
 JapaneseAsrRuntime? resolveJapaneseAsrRuntime({
   required JapaneseAsrConfig config,
-  required bool localModelInstalled,
+  required JapaneseLocalAsrModel selectedLocalModel,
+  required bool selectedLocalModelInstalled,
+  JapaneseLocalAsrModel? fallbackLocalModel,
 }) {
-  final engine = switch (config.engine) {
-    JapaneseAsrEngine.auto =>
-      localModelInstalled
-          ? JapaneseAsrEngine.local
-          : (config.isCloudConfigured ? JapaneseAsrEngine.cloud : null),
-    JapaneseAsrEngine.local =>
-      localModelInstalled ? JapaneseAsrEngine.local : null,
-    JapaneseAsrEngine.cloud =>
-      config.isCloudConfigured ? JapaneseAsrEngine.cloud : null,
-  };
-  if (engine == null) return null;
-  return JapaneseAsrRuntime(
-    engine: engine,
-    localModelInstalled: localModelInstalled,
+  JapaneseAsrRuntime localRuntime(JapaneseLocalAsrModel model) =>
+      JapaneseAsrRuntime(
+        engine: JapaneseAsrEngine.local,
+        localModel: model,
+        cacheVariant: model.id == JapaneseLocalAsrModel.moonshine.id
+            ? ''
+            : 'local-${model.id}',
+      );
+  JapaneseAsrRuntime cloudRuntime() => JapaneseAsrRuntime(
+    engine: JapaneseAsrEngine.cloud,
+    cacheVariant: 'cloud-${config.model}',
+  );
+
+  switch (config.engine) {
+    case JapaneseAsrEngine.auto:
+      if (selectedLocalModelInstalled) return localRuntime(selectedLocalModel);
+      if (fallbackLocalModel != null) return localRuntime(fallbackLocalModel);
+      return config.isCloudConfigured ? cloudRuntime() : null;
+    case JapaneseAsrEngine.local:
+      return selectedLocalModelInstalled
+          ? localRuntime(selectedLocalModel)
+          : null;
+    case JapaneseAsrEngine.cloud:
+      return config.isCloudConfigured ? cloudRuntime() : null;
+  }
+}
+
+/// Resolves the runtime using the local models actually installed on device.
+Future<JapaneseAsrRuntime?> resolveJapaneseAsrRuntimeFromDevice(
+  JapaneseAsrConfig config,
+) async {
+  final selected = JapaneseLocalAsrModel.byId(config.localModelId);
+  final selectedInstalled = await selected.isInstalled();
+  JapaneseLocalAsrModel? fallback;
+  if (!selectedInstalled && config.engine == JapaneseAsrEngine.auto) {
+    for (final model in JapaneseLocalAsrModel.values) {
+      if (model.id == selected.id) continue;
+      if (await model.isInstalled()) {
+        fallback = model;
+        break;
+      }
+    }
+  }
+  return resolveJapaneseAsrRuntime(
+    config: config,
+    selectedLocalModel: selected,
+    selectedLocalModelInstalled: selectedInstalled,
+    fallbackLocalModel: fallback,
   );
 }
 
@@ -62,6 +102,7 @@ class JapaneseAsrConfig {
     required this.model,
     required this.apiKey,
     this.engine = JapaneseAsrEngine.auto,
+    this.localModelId = JapaneseLocalAsrModel.defaultId,
   });
 
   static const String defaultModel = 'qwen3-asr-flash';
@@ -71,6 +112,7 @@ class JapaneseAsrConfig {
   final String model;
   final String apiKey;
   final JapaneseAsrEngine engine;
+  final String localModelId;
 
   bool get isCloudConfigured =>
       apiKey.isNotEmpty && baseUrl.isNotEmpty && model.isNotEmpty;
@@ -154,11 +196,18 @@ abstract final class JapaneseAsrSettings {
     final engine = japaneseAsrEngineFromStorage(
       GStorage.setting.get(SettingBoxKey.japaneseAsrEngine),
     );
+    final localModelId =
+        GStorage.setting.get(
+          SettingBoxKey.japaneseAsrLocalModel,
+          defaultValue: JapaneseLocalAsrModel.defaultId,
+        ) as String? ??
+        JapaneseLocalAsrModel.defaultId;
     return JapaneseAsrConfig(
       baseUrl: baseUrl,
       model: model.isEmpty ? JapaneseAsrConfig.defaultModel : model,
       apiKey: await _readApiKey(),
       engine: engine,
+      localModelId: JapaneseLocalAsrModel.byId(localModelId).id,
     );
   }
 
@@ -167,6 +216,7 @@ abstract final class JapaneseAsrSettings {
     required String model,
     String? apiKey,
     JapaneseAsrEngine? engine,
+    String? localModelId,
   }) async {
     final normalizedBaseUrl = baseUrl.trim().isEmpty
         ? ''
@@ -178,6 +228,9 @@ abstract final class JapaneseAsrSettings {
           ? JapaneseAsrConfig.defaultModel
           : trimmedModel,
       SettingBoxKey.japaneseAsrEngine: (engine ?? JapaneseAsrEngine.auto).name,
+      SettingBoxKey.japaneseAsrLocalModel: JapaneseLocalAsrModel.byId(
+        localModelId,
+      ).id,
     });
     final key = apiKey?.trim();
     if (key != null && key.isNotEmpty) {
@@ -209,6 +262,7 @@ abstract final class JapaneseAsrSettings {
       SettingBoxKey.japaneseAsrBaseUrl: '',
       SettingBoxKey.japaneseAsrModel: JapaneseAsrConfig.defaultModel,
       SettingBoxKey.japaneseAsrEngine: JapaneseAsrEngine.auto.name,
+      SettingBoxKey.japaneseAsrLocalModel: JapaneseLocalAsrModel.defaultId,
     });
   }
 

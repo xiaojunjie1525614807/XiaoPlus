@@ -55,31 +55,61 @@ void main() {
       );
     }
 
+    JapaneseAsrRuntime? resolve({
+      JapaneseAsrEngine engine = JapaneseAsrEngine.auto,
+      bool cloudConfigured = true,
+      bool selectedInstalled = true,
+      JapaneseLocalAsrModel? selectedModel,
+      JapaneseLocalAsrModel? fallbackLocalModel,
+    }) {
+      return resolveJapaneseAsrRuntime(
+        config: config(engine: engine, cloudConfigured: cloudConfigured),
+        selectedLocalModel: selectedModel ?? JapaneseLocalAsrModel.moonshine,
+        selectedLocalModelInstalled: selectedInstalled,
+        fallbackLocalModel: fallbackLocalModel,
+      );
+    }
+
     test('defaults to auto', () {
       expect(config().engine, JapaneseAsrEngine.auto);
+      expect(config().localModelId, JapaneseLocalAsrModel.defaultId);
     });
 
     test('auto prefers an installed local model', () {
-      final runtime = resolveJapaneseAsrRuntime(
-        config: config(),
-        localModelInstalled: true,
-      );
+      final runtime = resolve();
       expect(runtime?.engine, JapaneseAsrEngine.local);
+      expect(runtime?.localModel, JapaneseLocalAsrModel.moonshine);
+      expect(runtime?.cacheVariant, isEmpty);
     });
 
-    test('auto falls back to cloud when local is not installed', () {
-      final runtime = resolveJapaneseAsrRuntime(
-        config: config(),
-        localModelInstalled: false,
+    test('auto prefers the selected model and can use a fallback', () {
+      final runtime = resolve(
+        selectedModel: JapaneseLocalAsrModel.haas,
+        selectedInstalled: true,
       );
+      expect(runtime?.localModel, JapaneseLocalAsrModel.haas);
+      expect(runtime?.cacheVariant, contains('haas-ja'));
+
+      final fallback = resolve(
+        selectedModel: JapaneseLocalAsrModel.haas,
+        selectedInstalled: false,
+        fallbackLocalModel: JapaneseLocalAsrModel.moonshine,
+      );
+      expect(fallback?.engine, JapaneseAsrEngine.local);
+      expect(fallback?.localModel, JapaneseLocalAsrModel.moonshine);
+    });
+
+    test('auto falls back to cloud when no local model is installed', () {
+      final runtime = resolve(selectedInstalled: false);
       expect(runtime?.engine, JapaneseAsrEngine.cloud);
+      expect(runtime?.cacheVariant, contains('qwen3-asr-flash'));
     });
 
     test('auto returns null when neither engine is ready', () {
       expect(
-        resolveJapaneseAsrRuntime(
-          config: config(cloudConfigured: false),
-          localModelInstalled: false,
+        resolve(
+          cloudConfigured: false,
+          selectedInstalled: false,
         ),
         isNull,
       );
@@ -87,9 +117,20 @@ void main() {
 
     test('local mode does not silently fall back to cloud', () {
       expect(
-        resolveJapaneseAsrRuntime(
-          config: config(engine: JapaneseAsrEngine.local),
-          localModelInstalled: false,
+        resolve(
+          engine: JapaneseAsrEngine.local,
+          selectedInstalled: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('local mode does not silently use another local model', () {
+      expect(
+        resolve(
+          engine: JapaneseAsrEngine.local,
+          selectedInstalled: false,
+          fallbackLocalModel: JapaneseLocalAsrModel.haas,
         ),
         isNull,
       );
@@ -97,34 +138,57 @@ void main() {
 
     test('cloud mode does not silently fall back to local', () {
       expect(
-        resolveJapaneseAsrRuntime(
-          config: config(
-            engine: JapaneseAsrEngine.cloud,
-            cloudConfigured: false,
-          ),
-          localModelInstalled: true,
+        resolve(
+          engine: JapaneseAsrEngine.cloud,
+          cloudConfigured: false,
+          selectedInstalled: true,
         ),
         isNull,
       );
     });
   });
 
-  group('local Moonshine metadata', () {
-    test('declares the three required files with the expected size', () {
+  group('local model metadata', () {
+    test('declares the Moonshine files with the expected size', () {
       expect(
-        JapaneseLocalAsrModel.files.map((file) => file.name).toSet(),
+        JapaneseLocalAsrModel.moonshine.files.map((file) => file.name).toSet(),
         {'encoder_model.ort', 'decoder_model_merged.ort', 'tokens.txt'},
       );
       expect(
-        JapaneseLocalAsrModel.files.fold<int>(
+        JapaneseLocalAsrModel.moonshine.files.fold<int>(
           0,
           (sum, file) => sum + file.size,
         ),
-        JapaneseLocalAsrModel.expectedBytes,
+        JapaneseLocalAsrModel.moonshine.expectedBytes,
       );
       expect(
-        JapaneseLocalAsrModel.urlFor('tokens.txt'),
+        JapaneseLocalAsrModel.moonshine.urlFor('tokens.txt'),
         endsWith('/tokens.txt'),
+      );
+    });
+
+    test('declares the Haas-ja files and resolves the model by id', () {
+      const haas = JapaneseLocalAsrModel.haas;
+      expect(
+        haas.files.map((file) => file.name).toSet(),
+        {
+          'encoder.int8.onnx',
+          'decoder.int8.onnx',
+          'joiner.int8.onnx',
+          'tokens.txt',
+          'bpe.vocab',
+        },
+      );
+      expect(
+        haas.files.fold<int>(0, (sum, file) => sum + file.size),
+        haas.expectedBytes,
+      );
+      expect(haas.family, JapaneseLocalAsrFamily.nemoTransducer);
+      expect(haas.urlFor('tokens.txt'), endsWith('/tokens.txt'));
+      expect(JapaneseLocalAsrModel.byId(haas.id), same(haas));
+      expect(
+        JapaneseLocalAsrModel.byId('missing'),
+        JapaneseLocalAsrModel.moonshine,
       );
     });
   });
@@ -548,6 +612,27 @@ void main() {
       expect(
         JapaneseAsrService.cacheKey(bvid: '', aid: 42, cid: 123),
         'av42_123',
+      );
+    });
+
+    test('adds a model-specific suffix when requested', () {
+      expect(
+        JapaneseAsrService.cacheKey(
+          bvid: 'BV1xx411c7mD',
+          aid: 1,
+          cid: 123,
+          variant: 'local-haas',
+        ),
+        'BV1xx411c7mD_123_local-haas',
+      );
+      expect(
+        JapaneseAsrService.cacheKey(
+          bvid: 'BV1xx411c7mD',
+          aid: 1,
+          cid: 123,
+          variant: ' ',
+        ),
+        'BV1xx411c7mD_123',
       );
     });
   });

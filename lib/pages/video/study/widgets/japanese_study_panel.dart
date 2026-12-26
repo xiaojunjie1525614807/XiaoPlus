@@ -53,8 +53,13 @@ class _StudyHeader extends StatelessWidget {
     return Obx(() {
       final jp = controller.japaneseTrack.value;
       final zh = controller.chineseTrack.value;
+      final localModel = controller.activeLocalModel.value;
       final jpLabel = controller.usingAsr.value
-          ? 'AI 语音识别'
+          ? (controller.activeAsrEngine.value == JapaneseAsrEngine.cloud
+                ? 'AI 语音识别（云端）'
+                : localModel == null
+                ? 'AI 语音识别'
+                : 'AI 语音识别（${localModel.shortName}）')
           : jp?.lanDoc ?? jp?.lan ?? '日语';
       final translationSource =
           controller.translationSourceLabel.value ??
@@ -128,6 +133,7 @@ class _StudyLoading extends StatelessWidget {
       final total = controller.total.value;
       final progress = controller.progress.value;
       final status = controller.status.value ?? '正在准备…';
+      final localModel = controller.activeLocalModel.value;
       return Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -170,7 +176,10 @@ class _StudyLoading extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 switch (controller.activeAsrEngine.value) {
-                  JapaneseAsrEngine.local => '音频在本机离线识别，字幕分析在本机完成',
+                  JapaneseAsrEngine.local =>
+                    localModel == null
+                        ? '音频在本机离线识别，字幕分析在本机完成'
+                        : '使用本地 ${localModel.displayName} 识别，字幕分析在本机完成',
                   JapaneseAsrEngine.cloud => '音频由阿里云百炼识别，字幕分析在本机完成',
                   _ => '字幕分析在设备本地完成',
                 },

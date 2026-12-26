@@ -45,11 +45,12 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
   bool _deepSeekAutoTranslate = true;
   bool _deepSeekGrammar = true;
   JapaneseAsrEngine _engine = JapaneseAsrEngine.auto;
-  bool _modelInstalled = false;
+  String _localModelId = JapaneseLocalAsrModel.defaultId;
+  final Set<String> _installedModelIds = {};
 
-  bool _downloading = false;
+  String? _downloadingModelId;
   int _downloadReceived = 0;
-  int _downloadTotal = JapaneseLocalAsrModel.expectedBytes;
+  int _downloadTotal = 0;
   String _downloadFile = '';
   CancelToken? _downloadCancelToken;
 
@@ -77,7 +78,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
   Future<void> _loadSettings() async {
     try {
       final config = await JapaneseAsrSettings.load();
-      final installed = await JapaneseLocalAsrModel.isInstalled();
+      final installed = await _loadInstalledModelIds();
       final deepSeekConfig = await JapaneseDeepSeekSettings.load();
       if (!mounted) return;
       setState(() {
@@ -85,7 +86,10 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _modelCtr.text = config.model;
         _hasApiKey = config.apiKey.isNotEmpty;
         _engine = config.engine;
-        _modelInstalled = installed;
+        _localModelId = config.localModelId;
+        _installedModelIds
+          ..clear()
+          ..addAll(installed);
         _deepSeekBaseUrlCtr.text = deepSeekConfig.baseUrl;
         _deepSeekModelCtr.text = deepSeekConfig.model;
         _hasDeepSeekKey = deepSeekConfig.apiKey.isNotEmpty;
@@ -98,6 +102,14 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
       setState(() => _loading = false);
       SmartDialog.showToast(e.toString());
     }
+  }
+
+  Future<Set<String>> _loadInstalledModelIds() async {
+    final installed = <String>{};
+    for (final model in JapaneseLocalAsrModel.values) {
+      if (await model.isInstalled()) installed.add(model.id);
+    }
+    return installed;
   }
 
   Future<void> _save() async {
@@ -120,6 +132,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         model: _modelCtr.text,
         apiKey: apiKey.isEmpty ? null : apiKey,
         engine: _engine,
+        localModelId: _localModelId,
       );
       await JapaneseDeepSeekSettings.save(
         baseUrl: _deepSeekBaseUrlCtr.text,
@@ -131,7 +144,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         grammarEnabled: _deepSeekGrammar,
       );
       final config = await JapaneseAsrSettings.load();
-      final installed = await JapaneseLocalAsrModel.isInstalled();
+      final installed = await _loadInstalledModelIds();
       final deepSeekConfig = await JapaneseDeepSeekSettings.load();
       if (!mounted) return;
       setState(() {
@@ -140,7 +153,10 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _apiKeyCtr.clear();
         _hasApiKey = config.apiKey.isNotEmpty;
         _engine = config.engine;
-        _modelInstalled = installed;
+        _localModelId = config.localModelId;
+        _installedModelIds
+          ..clear()
+          ..addAll(installed);
         _deepSeekBaseUrlCtr.text = deepSeekConfig.baseUrl;
         _deepSeekModelCtr.text = deepSeekConfig.model;
         _deepSeekApiKeyCtr.clear();
@@ -217,18 +233,18 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     }
   }
 
-  Future<void> _downloadModel() async {
-    if (_downloading) return;
+  Future<void> _downloadModel(JapaneseLocalAsrModel model) async {
+    if (_downloadingModelId != null) return;
     final cancelToken = CancelToken();
     setState(() {
-      _downloading = true;
+      _downloadingModelId = model.id;
       _downloadCancelToken = cancelToken;
       _downloadReceived = 0;
-      _downloadTotal = JapaneseLocalAsrModel.expectedBytes;
-      _downloadFile = JapaneseLocalAsrModel.files.first.name;
+      _downloadTotal = model.expectedBytes;
+      _downloadFile = model.files.first.name;
     });
     try {
-      await JapaneseLocalAsrModel.download(
+      await model.download(
         cancelToken: cancelToken,
         onProgress: (received, total, file) {
           if (!mounted) return;
@@ -239,10 +255,15 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
           });
         },
       );
-      final installed = await JapaneseLocalAsrModel.isInstalled();
+      final installed = await model.isInstalled();
       if (!mounted) return;
-      setState(() => _modelInstalled = installed);
-      SmartDialog.showToast('本地模型已下载');
+      setState(() {
+        if (installed) {
+          _installedModelIds.add(model.id);
+          _localModelId = model.id;
+        }
+      });
+      SmartDialog.showToast('${model.displayName} 已下载，已设为当前本地模型；请点击保存');
     } on JapaneseLocalAsrCancelled {
       if (mounted) SmartDialog.showToast('已取消下载');
     } catch (e) {
@@ -250,7 +271,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     } finally {
       if (mounted) {
         setState(() {
-          _downloading = false;
+          _downloadingModelId = null;
           _downloadCancelToken = null;
         });
       } else {
@@ -263,41 +284,191 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     _downloadCancelToken?.cancel('cancelled');
   }
 
-  Future<void> _deleteModel() async {
-    if (_downloading) return;
+  Future<void> _deleteModel(JapaneseLocalAsrModel model) async {
+    if (_downloadingModelId != null) return;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: const Text('删除本地模型'),
-      content: const Text(
-        '删除后将无法进行本地离线识别；重新下载需要约 135 MB 流量。\n\n'
+      title: Text('删除 ${model.displayName}'),
+      content: Text(
+        '删除后将无法使用该本地模型；重新下载需要约 '
+        '${_formatSize(model.expectedBytes)} 流量。\n\n'
         'AI 识别缓存不会删除。',
       ),
     );
     if (!confirmed || !mounted) return;
     try {
-      await JapaneseLocalAsrModel.delete();
+      await model.delete();
       if (!mounted) return;
-      setState(() => _modelInstalled = false);
-      SmartDialog.showToast('已删除本地模型');
+      setState(() {
+        _installedModelIds.remove(model.id);
+        if (_localModelId == model.id) {
+          final remaining = JapaneseLocalAsrModel.values.where(
+            (candidate) =>
+                candidate.id != model.id &&
+                _installedModelIds.contains(candidate.id),
+          );
+          if (remaining.isNotEmpty) {
+            _localModelId = remaining.first.id;
+          }
+        }
+      });
+      SmartDialog.showToast('已删除 ${model.displayName}');
     } catch (e) {
       if (mounted) SmartDialog.showToast(e.toString());
     }
   }
 
-  String get _modelStatusText {
-    if (_downloading) {
+  String _modelStatusText(JapaneseLocalAsrModel model) {
+    if (_downloadingModelId == model.id) {
       final percent = _downloadTotal > 0
           ? (_downloadReceived * 100 / _downloadTotal).clamp(0, 100)
           : 0;
       return '${percent.toStringAsFixed(0)}%';
     }
-    if (_modelInstalled) return '已下载，可离线使用';
+    if (_installedModelIds.contains(model.id)) return '已下载，可离线使用';
     return '未下载';
   }
 
   String _formatSize(int bytes) {
     final mb = bytes / (1024 * 1024);
     return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  String _formatShortSize(int bytes) => '${(bytes / (1024 * 1024)).round()} MB';
+
+  Widget _buildLocalModelCard(
+    JapaneseLocalAsrModel model,
+    ColorScheme scheme,
+    TextTheme textTheme,
+  ) {
+    final installed = _installedModelIds.contains(model.id);
+    final downloading = _downloadingModelId == model.id;
+    final anyDownloading = _downloadingModelId != null;
+    final selected = _localModelId == model.id;
+    final statusColor = installed ? scheme.primary : scheme.outline;
+    final status = _modelStatusText(model);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RadioListTile<String>(
+            value: model.id,
+            contentPadding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+            title: Row(
+              children: [
+                Icon(
+                  model.isFast ? Icons.speed_rounded : Icons.auto_awesome,
+                  size: 18,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${model.displayName} · ${model.version}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(left: 24, top: 2),
+              child: Text(
+                model.summary,
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 14, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      installed
+                          ? Icons.offline_bolt_outlined
+                          : Icons.cloud_download_outlined,
+                      size: 16,
+                      color: statusColor,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      status,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 12,
+                        fontWeight: installed || downloading
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+                if (downloading) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: _downloadTotal > 0
+                        ? (_downloadReceived / _downloadTotal)
+                              .clamp(0.0, 1.0)
+                              .toDouble()
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '正在下载 $_downloadFile · '
+                    '${_formatSize(_downloadReceived)} / '
+                    '${_formatSize(_downloadTotal)}',
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _cancelDownload,
+                    icon: const Icon(Icons.close),
+                    label: const Text('取消下载'),
+                  ),
+                ] else if (installed) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: anyDownloading
+                            ? null
+                            : () => _deleteModel(model),
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('删除'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: anyDownloading
+                        ? null
+                        : () => _downloadModel(model),
+                    icon: const Icon(Icons.download),
+                    label: Text(
+                      '下载（约 ${_formatShortSize(model.expectedBytes)}）',
+                    ),
+                  ),
+                ],
+                TextButton.icon(
+                  onPressed: () async {
+                    await PageUtils.launchURL(model.modelCardUrl);
+                  },
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('模型来源与许可'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -359,7 +530,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(JapaneseAsrEngine.auto.label),
                                   subtitle: const Text(
-                                    '已下载本地模型时优先离线，否则使用云端',
+                                    '优先使用已安装的本地模型，否则使用云端',
                                   ),
                                 ),
                                 RadioListTile<JapaneseAsrEngine>(
@@ -367,7 +538,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(JapaneseAsrEngine.local.label),
                                   subtitle: const Text(
-                                    '不联网，识别速度取决于手机性能',
+                                    '只使用下方选中的本地模型；不联网',
                                   ),
                                 ),
                                 RadioListTile<JapaneseAsrEngine>(
@@ -387,110 +558,43 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '自动模式优先使用已安装的模型；本地离线模式只使用选中的模型。'
+                          'Haas-ja 更准确，但下载量、识别耗时和内存占用都大很多。',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                         const SizedBox(height: 8),
-                        Card(
-                          margin: EdgeInsets.zero,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      _modelInstalled
-                                          ? Icons.offline_bolt_outlined
-                                          : Icons.cloud_download_outlined,
-                                      color: _modelInstalled
-                                          ? scheme.primary
-                                          : scheme.outline,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    const Expanded(
-                                      child: Text(
-                                        '${JapaneseLocalAsrModel.displayName} · '
-                                        '${JapaneseLocalAsrModel.version}',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    if (_downloading)
-                                      Text(
-                                        _modelStatusText,
-                                        style: TextStyle(
-                                          color: scheme.primary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      )
-                                    else
-                                      Text(
-                                        _modelStatusText,
-                                        style: TextStyle(
-                                          color: _modelInstalled
-                                              ? scheme.primary
-                                              : scheme.outline,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '约 135 MB；下载后可完全离线识别，识别时不上传音频。'
-                                  '下载中断后可继续下载已完成的文件；下载期间请保持此页面打开。',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (_downloading) ...[
-                                  const SizedBox(height: 12),
-                                  LinearProgressIndicator(
-                                    value: _downloadTotal > 0
-                                        ? (_downloadReceived / _downloadTotal)
-                                              .clamp(0.0, 1.0)
-                                              .toDouble()
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '正在下载 $_downloadFile · '
-                                    '${_formatSize(_downloadReceived)} / '
-                                    '${_formatSize(_downloadTotal)}',
-                                    style: textTheme.bodySmall,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  OutlinedButton.icon(
-                                    onPressed: _cancelDownload,
-                                    icon: const Icon(Icons.close),
-                                    label: const Text('取消下载'),
-                                  ),
-                                ] else if (_modelInstalled) ...[
-                                  const SizedBox(height: 10),
-                                  OutlinedButton.icon(
-                                    onPressed: _deleteModel,
-                                    icon: const Icon(Icons.delete_outline),
-                                    label: const Text('删除本地模型'),
-                                  ),
-                                ] else ...[
-                                  const SizedBox(height: 12),
-                                  FilledButton.tonalIcon(
-                                    onPressed: _downloadModel,
-                                    icon: const Icon(Icons.download),
-                                    label: const Text('下载本地模型（约 135 MB）'),
-                                  ),
-                                ],
-                                const SizedBox(height: 2),
-                                TextButton.icon(
-                                  onPressed: () async {
-                                    await PageUtils.launchURL(
-                                      JapaneseLocalAsrModel.modelCardUrl,
-                                    );
-                                  },
-                                  icon: const Icon(Icons.open_in_new, size: 16),
-                                  label: const Text('模型来源与许可'),
-                                ),
-                              ],
-                            ),
+                        RadioGroup<String>(
+                          groupValue: _localModelId,
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _localModelId = value);
+                          },
+                          child: Column(
+                            children: [
+                              _buildLocalModelCard(
+                                JapaneseLocalAsrModel.moonshine,
+                                scheme,
+                                textTheme,
+                              ),
+                              const SizedBox(height: 10),
+                              _buildLocalModelCard(
+                                JapaneseLocalAsrModel.haas,
+                                scheme,
+                                textTheme,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '下载中断后，已完成的文件会保留。Haas-ja 约 629 MB，'
+                          '建议连接 Wi-Fi 并保持此页面打开。',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 22),
@@ -705,8 +809,8 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '• 本地离线：使用手机上的 Moonshine Base JA 模型，不上传音频；'
-                          '识别速度取决于手机性能，首次加载模型会慢一些。\n'
+                          '• 本地离线：使用手机上的 Moonshine（快速）或 Haas-ja（高精度）模型，不上传音频；'
+                          'Haas-ja 更准但更大更慢，首次加载模型会慢一些。\n'
                           '• 云端：只提取音频并发送到阿里云百炼，不发送 B 站 Cookie；'
                           '按音频时长计费（Qwen3-ASR-Flash 目前约 ¥0.00022/秒，以控制台为准）。\n'
                           '• 翻译：有中文字幕时直接使用字幕，不调用 DeepSeek；'

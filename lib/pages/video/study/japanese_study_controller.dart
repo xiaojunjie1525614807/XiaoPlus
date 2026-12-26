@@ -45,6 +45,8 @@ class JapaneseStudyController extends GetxController {
   /// ASR engine used for the current run; null when a subtitle track/cache is
   /// being used.
   final Rxn<JapaneseAsrEngine> activeAsrEngine = Rxn<JapaneseAsrEngine>();
+  final Rxn<JapaneseLocalAsrModel> activeLocalModel =
+      Rxn<JapaneseLocalAsrModel>();
   final RxnString translationSourceLabel = RxnString();
 
   final Rxn<Subtitle> japaneseTrack = Rxn<Subtitle>();
@@ -61,6 +63,9 @@ class JapaneseStudyController extends GetxController {
   JapaneseAsrCancelToken? _asrCancelToken;
   CancelToken? _translationCancelToken;
   List<JapaneseSubtitleCue>? _cachedAsrCues;
+  JapaneseAsrRuntime? _preparedRuntime;
+  JapaneseAsrConfig? _preparedAsrConfig;
+  String? _preparedAsrCacheKey;
   bool _starting = false;
   int _runId = 0;
 
@@ -95,7 +100,11 @@ class JapaneseStudyController extends GetxController {
       } else {
         usingAsr.value = false;
         activeAsrEngine.value = null;
+        activeLocalModel.value = null;
         _cachedAsrCues = null;
+        _preparedRuntime = null;
+        _preparedAsrConfig = null;
+        _preparedAsrCacheKey = null;
         japaneseTrack.value = jp;
         chineseTrack.value = JapaneseSubtitleService.pickChineseSubtitle(
           subtitles,
@@ -118,23 +127,9 @@ class JapaneseStudyController extends GetxController {
       SmartDialog.showToast('本地视频暂不支持 AI 语音识别');
       return false;
     }
-    final cacheKey = _asrCacheKey;
-    if (cacheKey == null) {
+    if (_asrBaseCacheKey == null) {
       SmartDialog.showToast('当前视频不支持 AI 语音识别');
       return false;
-    }
-
-    final cached = await JapaneseAsrCache.load(cacheKey);
-    if (isClosed) return false;
-    if (cached != null && cached.isNotEmpty) {
-      japaneseTrack.value = null;
-      chineseTrack.value = JapaneseSubtitleService.pickChineseSubtitle(
-        subtitles,
-      );
-      usingAsr.value = true;
-      activeAsrEngine.value = null;
-      _cachedAsrCues = cached;
-      return true;
     }
 
     final JapaneseAsrConfig config;
@@ -145,44 +140,75 @@ class JapaneseStudyController extends GetxController {
       return false;
     }
     if (isClosed) return false;
-    final localInstalled = await JapaneseLocalAsrModel.isInstalled();
-    if (isClosed) return false;
-    final runtime = resolveJapaneseAsrRuntime(
-      config: config,
-      localModelInstalled: localInstalled,
+    final selectedLocalModel = JapaneseLocalAsrModel.byId(
+      config.localModelId,
     );
+    final runtime = await resolveJapaneseAsrRuntimeFromDevice(config);
+    if (isClosed) return false;
     if (runtime == null) {
-      await _showAsrSetupDialog();
+      await _showAsrSetupDialog(config, selectedLocalModel);
       return false;
     }
-    final confirmed = await _confirmAsr(runtime.engine);
-    if (!confirmed || isClosed) return false;
+    final cacheKey = _asrCacheKeyFor(runtime);
+    if (cacheKey == null) {
+      SmartDialog.showToast('当前视频不支持 AI 语音识别');
+      return false;
+    }
+    final cached = await JapaneseAsrCache.load(cacheKey);
+    if (isClosed) return false;
+    if (cached == null || cached.isEmpty) {
+      final confirmed = await _confirmAsr(
+        runtime,
+        config,
+        selectedLocalModel,
+      );
+      if (!confirmed || isClosed) return false;
+    }
 
+    _preparedRuntime = runtime;
+    _preparedAsrConfig = config;
+    _preparedAsrCacheKey = cacheKey;
+    _cachedAsrCues = cached;
     activeAsrEngine.value = runtime.engine;
+    activeLocalModel.value = runtime.localModel;
     japaneseTrack.value = null;
     chineseTrack.value = JapaneseSubtitleService.pickChineseSubtitle(
       subtitles,
     );
     usingAsr.value = true;
-    _cachedAsrCues = null;
     return true;
   }
 
-  Future<void> _showAsrSetupDialog() async {
+  Future<void> _showAsrSetupDialog(
+    JapaneseAsrConfig config,
+    JapaneseLocalAsrModel selectedLocalModel,
+  ) async {
     final context = Get.context;
     if (context == null) {
       SmartDialog.showToast('请先在设置中下载本地模型或配置百炼 API');
       return;
     }
+    final reason = switch (config.engine) {
+      JapaneseAsrEngine.local =>
+        '当前识别方式是“本地离线”，但所选模型 '
+            '${selectedLocalModel.displayName} 尚未下载。',
+      JapaneseAsrEngine.cloud => '云端百炼尚未配置 API Host 或 API Key。',
+      JapaneseAsrEngine.auto => '没有已下载的本地模型，也没有配置云端识别。',
+    };
     final openSettings = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('尚未配置 AI 语音识别'),
-        content: const Text(
-          '没有找到日语字幕，也没有可用的识别方式。\n\n'
-          '请到“设置 → 播放器设置 → 日语学习 AI 识别”：\n'
-          '• 下载本地 Moonshine 日语模型（约 135MB，可离线识别）；或\n'
-          '• 填写阿里云百炼 API Host 和 API Key。',
+        content: SingleChildScrollView(
+          child: Text(
+            '没有找到日语字幕，也没有可用的识别方式。\n\n'
+            '$reason\n\n'
+            '请到“设置 → 播放器设置 → 日语学习 AI 识别”：\n'
+            '• 下载本地模型：Moonshine（快速，约 135 MB）'
+            '或 Haas-ja（高精度，约 629 MB）；\n'
+            '• 或填写阿里云百炼 API Host 和 API Key；\n'
+            '• 自动模式会使用已安装的本地模型。',
+          ),
         ),
         actions: [
           TextButton(
@@ -201,21 +227,42 @@ class JapaneseStudyController extends GetxController {
     }
   }
 
-  Future<bool> _confirmAsr(JapaneseAsrEngine engine) async {
+  Future<bool> _confirmAsr(
+    JapaneseAsrRuntime runtime,
+    JapaneseAsrConfig config,
+    JapaneseLocalAsrModel selectedLocalModel,
+  ) async {
     final context = Get.context;
     if (context == null) {
       SmartDialog.showToast('当前页面无法显示确认弹窗');
       return false;
     }
-    final isLocal = engine == JapaneseAsrEngine.local;
+    final localModel = runtime.localModel;
+    final isLocal = runtime.engine == JapaneseAsrEngine.local;
+    if (isLocal && localModel == null) {
+      SmartDialog.showToast('未找到可用的本地识别模型');
+      return false;
+    }
     final seconds = _video.plPlayerController.duration.value;
     final costHint = seconds > 0
         ? '本视频约 ${(seconds / 60).ceil()} 分钟，按当前公开价粗算识别费约 '
               '¥${(seconds * 0.00022).toStringAsFixed(2)}。'
         : '按音频时长计费，当前公开价约 ¥0.00022/秒。';
+    final fallbackNote =
+        isLocal && localModel != null && localModel.id != config.localModelId
+        ? '当前选择的是 ${selectedLocalModel.displayName}，但它尚未下载；'
+              '自动模式暂时改用 ${localModel.displayName}。\n\n'
+        : '';
+    final localDescription = isLocal
+        ? (localModel!.isFast
+              ? '${localModel.displayName}（快速轻量）'
+              : '${localModel.displayName}（高精度，识别会比 Moonshine 慢，'
+                    '可能更耗电）')
+        : '';
     final content = isLocal
         ? '当前视频没有日语字幕。\n\n'
-              '将使用手机本地的 Moonshine 日语模型识别，音频不会发送到云端。\n'
+              '$fallbackNote'
+              '将使用手机本地的 $localDescription 识别，音频不会发送到云端。\n'
               '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做分句、翻译和语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
@@ -229,7 +276,9 @@ class JapaneseStudyController extends GetxController {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(isLocal ? 'AI 识别日语字幕（本地离线）' : 'AI 识别日语字幕'),
+        title: Text(
+          isLocal ? 'AI 识别日语字幕（${localModel!.shortName}）' : 'AI 识别日语字幕',
+        ),
         content: Text(content),
         actions: [
           TextButton(
@@ -565,28 +614,14 @@ class JapaneseStudyController extends GetxController {
       return cached;
     }
 
-    final cacheKey = _asrCacheKey;
-    if (cacheKey == null) {
-      throw const FormatException('当前视频不支持 AI 语音识别');
-    }
-    final diskCache = await JapaneseAsrCache.load(cacheKey);
-    if (!_isCurrent(runId)) return const [];
-    if (diskCache != null && diskCache.isNotEmpty) {
-      status.value = '正在读取 AI 识别字幕…';
-      return diskCache;
-    }
-
-    final config = await JapaneseAsrSettings.load();
-    final localInstalled = await JapaneseLocalAsrModel.isInstalled();
-    if (!_isCurrent(runId)) return const [];
-    final runtime = resolveJapaneseAsrRuntime(
-      config: config,
-      localModelInstalled: localInstalled,
-    );
-    if (runtime == null) {
-      throw const JapaneseAsrException('请先在设置中下载本地模型或配置百炼 API');
+    final cacheKey = _preparedAsrCacheKey;
+    final runtime = _preparedRuntime;
+    final config = _preparedAsrConfig;
+    if (cacheKey == null || runtime == null || config == null) {
+      throw const JapaneseAsrException('请重新进入日语学习模式');
     }
     activeAsrEngine.value = runtime.engine;
+    activeLocalModel.value = runtime.localModel;
     final audioUrl = _video.audioUrl?.trim() ?? '';
     final fallbackVideoUrl = _video.videoUrl?.trim() ?? '';
     final sourceUrl = audioUrl.isNotEmpty ? audioUrl : fallbackVideoUrl;
@@ -605,6 +640,7 @@ class JapaneseStudyController extends GetxController {
         referer: 'https://www.bilibili.com/',
         config: config,
         engine: runtime.engine,
+        localModel: runtime.localModel,
         cancelToken: token,
         onStatus: (value) {
           if (_isCurrent(runId)) status.value = value;
@@ -624,7 +660,7 @@ class JapaneseStudyController extends GetxController {
           key: cacheKey,
           cues: cues,
           model: runtime.engine == JapaneseAsrEngine.local
-              ? JapaneseLocalAsrModel.id
+              ? runtime.localModel!.id
               : config.model,
         );
       } catch (_) {
@@ -638,7 +674,7 @@ class JapaneseStudyController extends GetxController {
     }
   }
 
-  String? get _asrCacheKey {
+  String? get _asrBaseCacheKey {
     if (_video.isFileSource) return null;
     final cid = _video.cid.value;
     if (cid <= 0) return null;
@@ -649,6 +685,13 @@ class JapaneseStudyController extends GetxController {
       aid: _video.aid,
       cid: cid,
     );
+  }
+
+  String? _asrCacheKeyFor(JapaneseAsrRuntime runtime) {
+    final base = _asrBaseCacheKey;
+    if (base == null) return null;
+    final variant = runtime.cacheVariant.trim();
+    return variant.isEmpty ? base : '${base}_$variant';
   }
 
   bool _isCurrent(int runId) => runId == _runId && !isClosed;
@@ -668,6 +711,7 @@ class JapaneseStudyController extends GetxController {
     loading.value = false;
     usingAsr.value = false;
     activeAsrEngine.value = null;
+    activeLocalModel.value = null;
     translationSourceLabel.value = null;
     status.value = null;
     error.value = null;
@@ -678,6 +722,9 @@ class JapaneseStudyController extends GetxController {
     total.value = 0;
     japaneseTrack.value = null;
     chineseTrack.value = null;
+    _preparedRuntime = null;
+    _preparedAsrConfig = null;
+    _preparedAsrCacheKey = null;
     _stopPositionTimer();
   }
 

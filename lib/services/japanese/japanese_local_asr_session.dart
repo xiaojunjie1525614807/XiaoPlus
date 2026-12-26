@@ -7,7 +7,7 @@ import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:path/path.dart' as path;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
-/// A long-lived isolate hosting one Moonshine recognizer.
+/// A long-lived isolate hosting one local recognizer.
 ///
 /// Loading the model is expensive, so the isolate is reused for all speech
 /// segments of one transcription job. The isolate only talks to the main
@@ -30,9 +30,11 @@ class JapaneseLocalAsrSession {
   bool _closed = false;
   int _nextRequestId = 0;
 
-  static Future<JapaneseLocalAsrSession> open() async {
-    if (!await JapaneseLocalAsrModel.isInstalled()) {
-      throw const JapaneseLocalAsrException('本地 Moonshine 模型尚未下载');
+  static Future<JapaneseLocalAsrSession> open(
+    JapaneseLocalAsrModel model,
+  ) async {
+    if (!await model.isInstalled()) {
+      throw JapaneseLocalAsrException('本地 ${model.displayName} 模型尚未下载');
     }
 
     final responsePort = ReceivePort();
@@ -71,14 +73,15 @@ class JapaneseLocalAsrSession {
         _japaneseLocalAsrWorker,
         _JapaneseLocalAsrWorkerStart(
           responsePort: responsePort.sendPort,
-          modelDirectory: JapaneseLocalAsrModel.directoryPath,
+          modelDirectory: model.directoryPath,
+          familyName: model.family.name,
         ),
         debugName: 'JapaneseLocalAsr',
         onError: responsePort.sendPort,
         onExit: responsePort.sendPort,
       );
       final commands = await handshake.future.timeout(
-        const Duration(seconds: 90),
+        const Duration(seconds: 180),
         onTimeout: () => throw const JapaneseLocalAsrException('本地模型加载超时'),
       );
       return JapaneseLocalAsrSession._(
@@ -138,10 +141,12 @@ class _JapaneseLocalAsrWorkerStart {
   const _JapaneseLocalAsrWorkerStart({
     required this.responsePort,
     required this.modelDirectory,
+    required this.familyName,
   });
 
   final SendPort responsePort;
   final String modelDirectory;
+  final String familyName;
 }
 
 @pragma('vm:entry-point')
@@ -151,8 +156,9 @@ void _japaneseLocalAsrWorker(_JapaneseLocalAsrWorkerStart start) {
 
   try {
     sherpa_onnx.initBindings();
-    final config = sherpa_onnx.OfflineRecognizerConfig(
-      model: sherpa_onnx.OfflineModelConfig(
+    final family = JapaneseLocalAsrFamily.values.byName(start.familyName);
+    final modelConfig = switch (family) {
+      JapaneseLocalAsrFamily.moonshine => sherpa_onnx.OfflineModelConfig(
         moonshine: sherpa_onnx.OfflineMoonshineModelConfig(
           encoder: path.join(start.modelDirectory, 'encoder_model.ort'),
           mergedDecoder: path.join(
@@ -165,6 +171,21 @@ void _japaneseLocalAsrWorker(_JapaneseLocalAsrWorkerStart start) {
         debug: false,
         provider: 'cpu',
       ),
+      JapaneseLocalAsrFamily.nemoTransducer => sherpa_onnx.OfflineModelConfig(
+        transducer: sherpa_onnx.OfflineTransducerModelConfig(
+          encoder: path.join(start.modelDirectory, 'encoder.int8.onnx'),
+          decoder: path.join(start.modelDirectory, 'decoder.int8.onnx'),
+          joiner: path.join(start.modelDirectory, 'joiner.int8.onnx'),
+        ),
+        tokens: path.join(start.modelDirectory, 'tokens.txt'),
+        modelType: 'nemo_transducer',
+        numThreads: 4,
+        debug: false,
+        provider: 'cpu',
+      ),
+    };
+    final config = sherpa_onnx.OfflineRecognizerConfig(
+      model: modelConfig,
     );
     recognizer = sherpa_onnx.OfflineRecognizer(config);
     start.responsePort.send(commandPort.sendPort);
