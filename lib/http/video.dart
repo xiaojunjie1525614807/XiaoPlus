@@ -467,9 +467,13 @@ abstract final class VideoHttp {
             ..remove(bvid)
             ..[bvid] = cached;
         } else {
-          final request = _relatedTagRequests[bvid] ??= _fetchTagNames(
-            bvid,
-          ).whenComplete(() => _relatedTagRequests.remove(bvid));
+          final request = _relatedTagRequests[bvid] ??=
+              _fetchTagNames(
+                bvid,
+              ).whenComplete(() {
+                // 必须用块体：箭头函数会返回被移除的 Future，导致等待自己。
+                _relatedTagRequests.remove(bvid);
+              });
           tags = await request;
           if (tags != null) {
             _relatedTagsCache
