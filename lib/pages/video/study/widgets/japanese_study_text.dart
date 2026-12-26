@@ -75,6 +75,7 @@ class JapaneseTokenWrap extends StatelessWidget {
                 : null,
             showFurigana: showFurigana,
             showRomaji: showRomaji,
+            showPosLabel: showPosColors,
             foreground: foreground,
             secondary: secondary,
             dense: dense,
@@ -90,6 +91,7 @@ class _JapaneseTokenView extends StatelessWidget {
     required this.backgroundColor,
     required this.showFurigana,
     required this.showRomaji,
+    required this.showPosLabel,
     required this.foreground,
     required this.secondary,
     required this.dense,
@@ -99,6 +101,7 @@ class _JapaneseTokenView extends StatelessWidget {
   final Color? backgroundColor;
   final bool showFurigana;
   final bool showRomaji;
+  final bool showPosLabel;
   final Color foreground;
   final Color secondary;
   final bool dense;
@@ -107,11 +110,16 @@ class _JapaneseTokenView extends StatelessWidget {
   Widget build(BuildContext context) {
     final readingHeight = dense ? 12.0 : 14.0;
     final romajiHeight = dense ? 11.0 : 13.0;
+    final posHeight = dense ? 11.0 : 13.0;
     final surfaceSize = dense ? 15.0 : 16.0;
     final readingSize = dense ? 9.0 : 10.0;
     final romajiSize = dense ? 8.5 : 9.5;
+    final posSize = dense ? 9.0 : 10.0;
     final ruby = showFurigana && token.hasKanji ? token.ruby : '';
     final romaji = showRomaji && !token.isSymbol ? token.romaji : '';
+    final posLabel = showPosLabel && !token.isSymbol
+        ? token.partOfSpeechShortLabel
+        : '';
     final horizontalPadding = token.isSymbol ? 2.0 : (dense ? 3.0 : 4.0);
 
     final content = Column(
@@ -174,6 +182,21 @@ class _JapaneseTokenView extends StatelessWidget {
                     ),
                   ),
           ),
+        if (posLabel.isNotEmpty)
+          SizedBox(
+            height: posHeight,
+            child: Text(
+              posLabel,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: secondary,
+                fontSize: posSize,
+                fontWeight: FontWeight.w600,
+                height: 1.05,
+              ),
+            ),
+          ),
       ],
     );
 
@@ -209,6 +232,7 @@ class JapaneseStudyLineView extends StatelessWidget {
     required this.showRomaji,
     required this.showPosColors,
     required this.showTranslation,
+    this.showGrammar = false,
     this.dense = false,
     this.onVideo = false,
     this.showTime = true,
@@ -225,6 +249,7 @@ class JapaneseStudyLineView extends StatelessWidget {
   final bool showRomaji;
   final bool showPosColors;
   final bool showTranslation;
+  final bool showGrammar;
   final bool dense;
   final bool onVideo;
   final bool showTime;
@@ -252,6 +277,9 @@ class JapaneseStudyLineView extends StatelessWidget {
     final translation = line.translation;
     final showLineTranslation =
         showTranslation && translation != null && translation.isNotEmpty;
+    final grammarNote = line.grammarNote;
+    final showLineGrammar =
+        showGrammar && grammarNote != null && grammarNote.isNotEmpty;
 
     return Material(
       color: cardColor,
@@ -314,6 +342,18 @@ class JapaneseStudyLineView extends StatelessWidget {
                     style: TextStyle(
                       color: secondary,
                       fontSize: dense ? 13 : 14,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              if (showLineGrammar)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '语法：$grammarNote',
+                    style: TextStyle(
+                      color: secondary,
+                      fontSize: dense ? 11.5 : 12.5,
                       height: 1.35,
                     ),
                   ),

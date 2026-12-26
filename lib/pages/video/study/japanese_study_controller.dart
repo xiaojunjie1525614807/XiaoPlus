@@ -7,11 +7,16 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_service.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_client.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_morph_analyzer.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +42,7 @@ class JapaneseStudyController extends GetxController {
   /// ASR engine used for the current run; null when a subtitle track/cache is
   /// being used.
   final Rxn<JapaneseAsrEngine> activeAsrEngine = Rxn<JapaneseAsrEngine>();
+  final RxnString translationSourceLabel = RxnString();
 
   final Rxn<Subtitle> japaneseTrack = Rxn<Subtitle>();
   final Rxn<Subtitle> chineseTrack = Rxn<Subtitle>();
@@ -45,10 +51,12 @@ class JapaneseStudyController extends GetxController {
   final RxBool showRomaji = true.obs;
   final RxBool showPosColors = true.obs;
   final RxBool showTranslation = true.obs;
+  final RxBool showGrammar = true.obs;
 
   Worker? _positionWorker;
   final JapaneseAsrService _asrService = JapaneseAsrService();
   JapaneseAsrCancelToken? _asrCancelToken;
+  CancelToken? _translationCancelToken;
   List<JapaneseSubtitleCue>? _cachedAsrCues;
   bool _starting = false;
   int _runId = 0;
@@ -214,11 +222,13 @@ class JapaneseStudyController extends GetxController {
     final content = isLocal
         ? '当前视频没有日语字幕。\n\n'
               '将使用手机本地的 Moonshine 日语模型识别，音频不会发送到云端。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做翻译和语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '每次开始识别都会加载本地模型，期间请保持 App 在前台。'
         : '当前视频没有日语字幕。\n\n'
               '将提取音频并发送到阿里云百炼进行语音识别。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做翻译和语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '$costHint';
@@ -255,6 +265,7 @@ class JapaneseStudyController extends GetxController {
     currentIndex.value = -1;
     progress.value = 0;
     total.value = 0;
+    translationSourceLabel.value = null;
     status.value = '正在准备…';
 
     try {
@@ -273,8 +284,10 @@ class JapaneseStudyController extends GetxController {
       }
 
       var translations = const <int, String>{};
+      var grammarNotes = const <int, String>{};
       final zh = chineseTrack.value;
       if (zh != null) {
+        translationSourceLabel.value = zh.lanDoc ?? zh.lan;
         status.value = '正在加载中文字幕…';
         try {
           final translationCues = await JapaneseSubtitleService.loadCues(zh);
@@ -288,6 +301,11 @@ class JapaneseStudyController extends GetxController {
           // being shown. The panel tells the user that translation is absent.
           translations = const {};
         }
+      } else {
+        final aiResult = await _translateWithDeepSeek(sourceCues, runId);
+        if (!_isCurrent(runId)) return;
+        translations = aiResult.translations;
+        grammarNotes = aiResult.grammarNotes;
       }
       if (!_isCurrent(runId)) return;
 
@@ -310,6 +328,7 @@ class JapaneseStudyController extends GetxController {
             text: cue.text,
             tokens: tokens,
             translation: translations[i],
+            grammarNote: grammarNotes[i],
           ),
         );
         progress.value = i + 1;
@@ -330,6 +349,100 @@ class JapaneseStudyController extends GetxController {
       status.value = null;
       error.value = _describeError(e);
       lines.value = null;
+    }
+  }
+
+  Future<JapaneseDeepSeekAnalysis> _translateWithDeepSeek(
+    List<JapaneseSubtitleCue> sourceCues,
+    int runId,
+  ) async {
+    const empty = JapaneseDeepSeekAnalysis(
+      translations: {},
+      grammarNotes: {},
+    );
+    final JapaneseDeepSeekConfig config;
+    try {
+      config = await JapaneseDeepSeekSettings.load();
+    } catch (_) {
+      if (_isCurrent(runId)) {
+        translationSourceLabel.value = 'DeepSeek 设置读取失败';
+      }
+      return empty;
+    }
+    if (!_isCurrent(runId)) return empty;
+    if (!config.autoTranslate) {
+      translationSourceLabel.value = '未开启自动翻译';
+      return empty;
+    }
+    if (!config.isConfigured) {
+      translationSourceLabel.value = '未配置 DeepSeek';
+      return empty;
+    }
+
+    final cacheKey = JapaneseStudyAiCache.cacheKey(
+      cues: sourceCues,
+      model: config.model,
+      grammar: config.grammarEnabled,
+    );
+    final cached = await JapaneseStudyAiCache.load(cacheKey);
+    if (!_isCurrent(runId)) return empty;
+    if (cached != null) {
+      translationSourceLabel.value = 'DeepSeek';
+      return cached;
+    }
+
+    final token = CancelToken();
+    _translationCancelToken = token;
+    if (_isCurrent(runId)) {
+      status.value = '正在用 DeepSeek 翻译和语法分析…';
+    }
+    try {
+      final analysis = await JapaneseDeepSeekClient(config).analyze(
+        sourceCues.map((cue) => cue.text).toList(),
+        cancelToken: token,
+        onProgress: (done, total) {
+          if (_isCurrent(runId)) {
+            status.value = '正在用 DeepSeek 翻译和语法分析（$done/$total）…';
+          }
+        },
+      );
+      if (!_isCurrent(runId)) return empty;
+      translationSourceLabel.value = 'DeepSeek';
+      try {
+        await JapaneseStudyAiCache.save(
+          key: cacheKey,
+          model: config.model,
+          grammar: config.grammarEnabled,
+          analysis: analysis,
+        );
+      } catch (_) {
+        // A cache write failure must not discard a successful translation.
+      }
+      return analysis;
+    } on JapaneseDeepSeekCancelled {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      translationSourceLabel.value = '未找到翻译';
+      return empty;
+    } on JapaneseDeepSeekException catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      translationSourceLabel.value = 'DeepSeek 翻译失败';
+      SmartDialog.showToast('自动翻译失败：${e.message}');
+      return empty;
+    } catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      translationSourceLabel.value = 'DeepSeek 翻译失败';
+      SmartDialog.showToast('自动翻译失败：$e');
+      return empty;
+    } finally {
+      if (identical(_translationCancelToken, token)) {
+        _translationCancelToken = null;
+      }
     }
   }
 
@@ -435,12 +548,16 @@ class JapaneseStudyController extends GetxController {
     if (cancelToken != null) {
       unawaited(cancelToken.cancel());
     }
+    final translationToken = _translationCancelToken;
+    _translationCancelToken = null;
+    translationToken?.cancel('cancelled');
     _cachedAsrCues = null;
     _runId++;
     enabled.value = false;
     loading.value = false;
     usingAsr.value = false;
     activeAsrEngine.value = null;
+    translationSourceLabel.value = null;
     status.value = null;
     error.value = null;
     lines.value = null;
@@ -476,6 +593,8 @@ class JapaneseStudyController extends GetxController {
 
   static String _describeError(Object error) {
     if (error is QwenAsrException) return error.message;
+    if (error is JapaneseDeepSeekException) return error.message;
+    if (error is JapaneseDeepSeekSettingsException) return error.message;
     if (error is JapaneseLocalAsrException) return error.message;
     if (error is JapaneseLocalAsrCancelled) return '已取消';
     if (error is JapaneseAsrException) return error.message;
@@ -499,6 +618,9 @@ class JapaneseStudyController extends GetxController {
     if (cancelToken != null) {
       unawaited(cancelToken.cancel());
     }
+    final translationToken = _translationCancelToken;
+    _translationCancelToken = null;
+    translationToken?.cancel('cancelled');
     _runId++;
     _positionWorker?.dispose();
     _positionWorker = null;

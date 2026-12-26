@@ -4,8 +4,10 @@ import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -25,11 +27,22 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     text: JapaneseAsrConfig.defaultModel,
   );
   final _apiKeyCtr = TextEditingController();
+  final _deepSeekApiKeyCtr = TextEditingController();
+  final _deepSeekBaseUrlCtr = TextEditingController(
+    text: JapaneseDeepSeekConfig.defaultBaseUrl,
+  );
+  final _deepSeekModelCtr = TextEditingController(
+    text: JapaneseDeepSeekConfig.defaultModel,
+  );
 
   bool _loading = true;
   bool _saving = false;
   bool _hasApiKey = false;
   bool _showApiKey = false;
+  bool _hasDeepSeekKey = false;
+  bool _showDeepSeekKey = false;
+  bool _deepSeekAutoTranslate = true;
+  bool _deepSeekGrammar = true;
   JapaneseAsrEngine _engine = JapaneseAsrEngine.auto;
   bool _modelInstalled = false;
 
@@ -54,6 +67,9 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     _baseUrlCtr.dispose();
     _modelCtr.dispose();
     _apiKeyCtr.dispose();
+    _deepSeekApiKeyCtr.dispose();
+    _deepSeekBaseUrlCtr.dispose();
+    _deepSeekModelCtr.dispose();
     super.dispose();
   }
 
@@ -61,6 +77,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     try {
       final config = await JapaneseAsrSettings.load();
       final installed = await JapaneseLocalAsrModel.isInstalled();
+      final deepSeekConfig = await JapaneseDeepSeekSettings.load();
       if (!mounted) return;
       setState(() {
         _baseUrlCtr.text = config.baseUrl;
@@ -68,6 +85,11 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _hasApiKey = config.apiKey.isNotEmpty;
         _engine = config.engine;
         _modelInstalled = installed;
+        _deepSeekBaseUrlCtr.text = deepSeekConfig.baseUrl;
+        _deepSeekModelCtr.text = deepSeekConfig.model;
+        _hasDeepSeekKey = deepSeekConfig.apiKey.isNotEmpty;
+        _deepSeekAutoTranslate = deepSeekConfig.autoTranslate;
+        _deepSeekGrammar = deepSeekConfig.grammarEnabled;
         _loading = false;
       });
     } catch (e) {
@@ -98,8 +120,18 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         apiKey: apiKey.isEmpty ? null : apiKey,
         engine: _engine,
       );
+      await JapaneseDeepSeekSettings.save(
+        baseUrl: _deepSeekBaseUrlCtr.text,
+        model: _deepSeekModelCtr.text,
+        apiKey: _deepSeekApiKeyCtr.text.trim().isEmpty
+            ? null
+            : _deepSeekApiKeyCtr.text,
+        autoTranslate: _deepSeekAutoTranslate,
+        grammarEnabled: _deepSeekGrammar,
+      );
       final config = await JapaneseAsrSettings.load();
       final installed = await JapaneseLocalAsrModel.isInstalled();
+      final deepSeekConfig = await JapaneseDeepSeekSettings.load();
       if (!mounted) return;
       setState(() {
         _baseUrlCtr.text = config.baseUrl;
@@ -108,6 +140,12 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
         _hasApiKey = config.apiKey.isNotEmpty;
         _engine = config.engine;
         _modelInstalled = installed;
+        _deepSeekBaseUrlCtr.text = deepSeekConfig.baseUrl;
+        _deepSeekModelCtr.text = deepSeekConfig.model;
+        _deepSeekApiKeyCtr.clear();
+        _hasDeepSeekKey = deepSeekConfig.apiKey.isNotEmpty;
+        _deepSeekAutoTranslate = deepSeekConfig.autoTranslate;
+        _deepSeekGrammar = deepSeekConfig.grammarEnabled;
         _saving = false;
       });
       SmartDialog.showToast('已保存');
@@ -138,15 +176,37 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     }
   }
 
-  Future<void> _clearCache() async {
+  Future<void> _clearDeepSeekKey() async {
     final confirmed = await showConfirmDialog(
       context: context,
-      title: const Text('清除 AI 识别缓存'),
-      content: const Text('下次打开视频时会重新进行 AI 识别。'),
+      title: const Text('清除 DeepSeek API Key'),
+      content: const Text('清除后，无中文字幕的视频将无法自动翻译和生成语法讲解。'),
     );
     if (!confirmed || !mounted) return;
     try {
-      final count = await JapaneseAsrCache.clearAll();
+      await JapaneseDeepSeekSettings.clearApiKey();
+      if (!mounted) return;
+      setState(() {
+        _hasDeepSeekKey = false;
+        _deepSeekApiKeyCtr.clear();
+      });
+      SmartDialog.showToast('已清除 DeepSeek API Key');
+    } catch (e) {
+      if (mounted) SmartDialog.showToast(e.toString());
+    }
+  }
+
+  Future<void> _clearCache() async {
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: const Text('清除 AI 识别/翻译缓存'),
+      content: const Text('下次打开视频时会重新进行 AI 识别和自动翻译。'),
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final count =
+          await JapaneseAsrCache.clearAll() +
+          await JapaneseStudyAiCache.clearAll();
       if (mounted) {
         SmartDialog.showToast(count == 0 ? '没有缓存' : '已清除 $count 个缓存');
       }
@@ -268,7 +328,8 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                       children: [
                         Text(
                           '为没有日语字幕的日语原声视频提供 AI 字幕。'
-                          '本地离线识别不上传音频；云端模式会把音频发送到阿里云百炼。',
+                          '本地识别不上传音频；云端模式只把音频发给阿里云百炼；'
+                          '没有中文字幕时，DeepSeek 只接收日语文本用于翻译和语法讲解。',
                           style: textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -432,6 +493,122 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         ),
                         const SizedBox(height: 22),
                         Text(
+                          '翻译与语法（DeepSeek）',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '有中文字幕时直接使用字幕，不调用 DeepSeek；没有中文字幕时，'
+                          '自动把日语原文发给 DeepSeek 做翻译和语法讲解。只发送文本，不发送音频。',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Card(
+                          margin: EdgeInsets.zero,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextField(
+                                  controller: _deepSeekApiKeyCtr,
+                                  obscureText: !_showDeepSeekKey,
+                                  enableSuggestions: false,
+                                  autocorrect: false,
+                                  keyboardType: TextInputType.visiblePassword,
+                                  decoration: InputDecoration(
+                                    labelText: 'DeepSeek API Key',
+                                    hintText: _hasDeepSeekKey
+                                        ? '已保存，留空保持不变'
+                                        : '填写 DeepSeek API Key',
+                                    helperText: '保存在系统安全存储；不会随设置导出',
+                                    border: const OutlineInputBorder(),
+                                    suffixIcon: IconButton(
+                                      tooltip: _showDeepSeekKey ? '隐藏' : '显示',
+                                      onPressed: () => setState(
+                                        () => _showDeepSeekKey =
+                                            !_showDeepSeekKey,
+                                      ),
+                                      icon: Icon(
+                                        _showDeepSeekKey
+                                            ? Icons.visibility_off
+                                            : Icons.visibility,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                TextField(
+                                  controller: _deepSeekBaseUrlCtr,
+                                  keyboardType: TextInputType.url,
+                                  autocorrect: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'DeepSeek Base URL',
+                                    helperText:
+                                        '默认 https://api.deepseek.com；支持自定义网关',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                TextField(
+                                  controller: _deepSeekModelCtr,
+                                  autocorrect: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'DeepSeek 模型',
+                                    helperText: '默认 deepseek-chat',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('无中文字幕时自动翻译'),
+                                  subtitle: const Text(
+                                    '识别或日语字幕原文会发送给 DeepSeek 翻译',
+                                  ),
+                                  value: _deepSeekAutoTranslate,
+                                  onChanged: (value) => setState(
+                                    () => _deepSeekAutoTranslate = value,
+                                  ),
+                                ),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('生成语法讲解'),
+                                  subtitle: const Text('随翻译一起返回简短语法说明'),
+                                  value: _deepSeekGrammar,
+                                  onChanged: _deepSeekAutoTranslate
+                                      ? (value) => setState(
+                                          () => _deepSeekGrammar = value,
+                                        )
+                                      : null,
+                                ),
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    await PageUtils.launchURL(
+                                      'https://platform.deepseek.com/api_keys',
+                                    );
+                                  },
+                                  icon: const Icon(Icons.open_in_new, size: 16),
+                                  label: const Text('打开 DeepSeek API Keys 页面'),
+                                ),
+                                if (_hasDeepSeekKey) ...[
+                                  const SizedBox(height: 2),
+                                  OutlinedButton.icon(
+                                    onPressed: _clearDeepSeekKey,
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: const Text('清除 DeepSeek API Key'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
                           '云端识别（阿里云百炼）',
                           style: textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
@@ -452,7 +629,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                           autocorrect: false,
                           keyboardType: TextInputType.visiblePassword,
                           decoration: InputDecoration(
-                            labelText: 'API Key',
+                            labelText: '百炼 API Key',
                             hintText: _hasApiKey
                                 ? '已保存，留空保持不变'
                                 : '填写百炼 API Key',
@@ -530,6 +707,8 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                           '识别速度取决于手机性能，首次加载模型会慢一些。\n'
                           '• 云端：只提取音频并发送到阿里云百炼，不发送 B 站 Cookie；'
                           '按音频时长计费（Qwen3-ASR-Flash 目前约 ¥0.00022/秒，以控制台为准）。\n'
+                          '• 翻译：有中文字幕时直接使用字幕，不调用 DeepSeek；'
+                          '没有中文字幕且开启自动翻译时，日语原文会发送到 DeepSeek 做翻译和语法讲解。\n'
                           '• 只在没有日语字幕时由你手动触发，不会自动识别。\n'
                           '• 只适合日语原声；中文音频不会转成日语。\n'
                           '• 识别结果可能有错字、漏词，会生成缓存避免重复识别。',
@@ -544,7 +723,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         if (_hasApiKey) const SizedBox(height: 10),
                         OutlinedButton(
                           onPressed: _clearCache,
-                          child: const Text('清除 AI 识别缓存'),
+                          child: const Text('清除 AI 识别/翻译缓存'),
                         ),
                       ],
                     ),

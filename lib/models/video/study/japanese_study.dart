@@ -69,6 +69,26 @@ class JapaneseToken {
     }
     return '$partOfSpeech · $partOfSpeechDetail';
   }
+
+  static String shortPosLabel(String partOfSpeech) => switch (partOfSpeech) {
+    '名詞' => '名',
+    '動詞' => '动',
+    '形容詞' => '形',
+    '形容動詞' => '形动',
+    '副詞' => '副',
+    '助詞' => '助',
+    '助動詞' => '助动',
+    '連体詞' => '连体',
+    '接続詞' => '接续',
+    '感動詞' => '感叹',
+    '接頭詞' => '接头',
+    'フィラー' => '填',
+    '記号' => '',
+    _ => partOfSpeech,
+  };
+
+  /// Compact label for the inline annotation under each token.
+  String get partOfSpeechShortLabel => shortPosLabel(partOfSpeech);
 }
 
 /// A subtitle line after tokenization and (optional) translation.
@@ -79,6 +99,7 @@ class JapaneseStudyLine {
     required this.text,
     required this.tokens,
     this.translation,
+    this.grammarNote,
   });
 
   final Duration start;
@@ -86,4 +107,5 @@ class JapaneseStudyLine {
   final String text;
   final List<JapaneseToken> tokens;
   final String? translation;
+  final String? grammarNote;
 }

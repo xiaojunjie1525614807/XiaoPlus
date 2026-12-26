@@ -6,9 +6,14 @@ import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_service.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_client.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
+import 'package:dio/dio.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -112,6 +117,110 @@ void main() {
       expect(samples[1], closeTo(0.5, 1e-6));
       expect(samples[2], closeTo(-0.5, 1e-6));
       expect(samples[3], closeTo(32767 / 32768, 1e-6));
+    });
+  });
+
+  group('DeepSeek translation', () {
+    JapaneseDeepSeekConfig config(String baseUrl) => JapaneseDeepSeekConfig(
+      baseUrl: baseUrl,
+      model: 'deepseek-chat',
+      apiKey: 'test-key',
+    );
+
+    test('normalizes the DeepSeek base URL', () {
+      expect(
+        JapaneseDeepSeekConfig.normalizeBaseUrl('https://api.deepseek.com'),
+        'https://api.deepseek.com',
+      );
+      expect(
+        JapaneseDeepSeekConfig.normalizeBaseUrl(
+          'https://api.deepseek.com/v1/',
+        ),
+        'https://api.deepseek.com/v1',
+      );
+      expect(
+        JapaneseDeepSeekConfig.normalizeBaseUrl(
+          'https://api.deepseek.com/chat/completions',
+        ),
+        'https://api.deepseek.com',
+      );
+      expect(
+        JapaneseDeepSeekConfig.normalizeBaseUrl(''),
+        JapaneseDeepSeekConfig.defaultBaseUrl,
+      );
+    });
+
+    test('sends cue texts and parses translations and grammar', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      String? authorization;
+      Map<String, dynamic>? requestBody;
+      server.listen((request) async {
+        authorization = request.headers.value('authorization');
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
+        final content = jsonEncode({
+          'items': [
+            {'id': 0, 'translation': '你好', 'grammar': '问候语'},
+            {'id': 1, 'translation': '世界', 'grammar': '名词'},
+          ],
+        });
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': content},
+                },
+              ],
+            }),
+          );
+        await request.response.close();
+      });
+
+      final result = await JapaneseDeepSeekClient(
+        config('http://127.0.0.1:${server.port}'),
+        dio: Dio(),
+      ).analyze(['こんにちは', '世界']);
+
+      expect(result.translations, {0: '你好', 1: '世界'});
+      expect(result.grammarNotes, {0: '问候语', 1: '名词'});
+      expect(authorization, 'Bearer test-key');
+      expect(requestBody?['model'], 'deepseek-chat');
+      expect(requestBody?['stream'], false);
+      expect(requestBody?['response_format'], {'type': 'json_object'});
+      final messages = requestBody?['messages'] as List<dynamic>;
+      final userMessage =
+          (messages.last as Map<String, dynamic>)['content'] as String;
+      final payload = jsonDecode(userMessage) as Map<String, dynamic>;
+      expect(payload['items'], [
+        {'id': 0, 'text': 'こんにちは'},
+        {'id': 1, 'text': '世界'},
+      ]);
+    });
+  });
+
+  group('POS labels', () {
+    JapaneseToken token(String pos) => JapaneseToken(
+      surface: 'x',
+      reading: '',
+      romaji: '',
+      partOfSpeech: pos,
+      partOfSpeechDetail: '',
+      baseForm: 'x',
+      pronunciation: '',
+    );
+
+    test('exposes compact labels for the study panel', () {
+      expect(token('名詞').partOfSpeechShortLabel, '名');
+      expect(token('動詞').partOfSpeechShortLabel, '动');
+      expect(token('形容動詞').partOfSpeechShortLabel, '形动');
+      expect(token('助詞').partOfSpeechShortLabel, '助');
+      expect(token('記号').partOfSpeechShortLabel, isEmpty);
     });
   });
 
@@ -385,6 +494,34 @@ void main() {
       expect(loaded.single.end, const Duration(milliseconds: 900));
       expect(await JapaneseAsrCache.clearAll(), 1);
       expect(await JapaneseAsrCache.load('BV1test_1'), isNull);
+
+      const aiCues = [
+        JapaneseSubtitleCue(
+          start: Duration(milliseconds: 100),
+          end: Duration(milliseconds: 900),
+          text: 'テスト',
+        ),
+      ];
+      final aiKey = JapaneseStudyAiCache.cacheKey(
+        cues: aiCues,
+        model: 'deepseek-chat',
+        grammar: true,
+      );
+      expect(await JapaneseStudyAiCache.load(aiKey), isNull);
+      await JapaneseStudyAiCache.save(
+        key: aiKey,
+        model: 'deepseek-chat',
+        grammar: true,
+        analysis: const JapaneseDeepSeekAnalysis(
+          translations: {0: '测试'},
+          grammarNotes: {0: '语法'},
+        ),
+      );
+      final aiLoaded = await JapaneseStudyAiCache.load(aiKey);
+      expect(aiLoaded, isNotNull);
+      expect(aiLoaded!.translations[0], '测试');
+      expect(aiLoaded.grammarNotes[0], '语法');
+      expect(await JapaneseStudyAiCache.clearAll(), 1);
     });
   });
 }

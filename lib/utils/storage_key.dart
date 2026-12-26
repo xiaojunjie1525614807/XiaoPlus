@@ -205,6 +205,11 @@ abstract final class SettingBoxKey {
       japaneseAsrModel = 'japaneseAsrModel',
       japaneseAsrEngine = 'japaneseAsrEngine';
 
+  static const String japaneseDeepSeekBaseUrl = 'japaneseDeepSeekBaseUrl',
+      japaneseDeepSeekModel = 'japaneseDeepSeekModel',
+      japaneseDeepSeekAutoTranslate = 'japaneseDeepSeekAutoTranslate',
+      japaneseDeepSeekGrammar = 'japaneseDeepSeekGrammar';
+
   static const String webdavUri = 'webdavUri',
       webdavUsername = 'webdavUsername',
       webdavPassword = 'webdavPassword',

@@ -1,5 +1,6 @@
 import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
+import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,9 @@ class _StudyHeader extends StatelessWidget {
       final jpLabel = controller.usingAsr.value
           ? 'AI 语音识别'
           : jp?.lanDoc ?? jp?.lan ?? '日语';
-      final zhLabel = zh == null ? '未找到中文字幕' : (zh.lanDoc ?? zh.lan);
+      final zhLabel =
+          controller.translationSourceLabel.value ??
+          (zh == null ? '未找到中文字幕' : (zh.lanDoc ?? zh.lan));
       return DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surface,
@@ -288,6 +291,7 @@ class _StudyContentState extends State<_StudyContent> {
       final showRomaji = controller.showRomaji.value;
       final showPosColors = controller.showPosColors.value;
       final showTranslation = controller.showTranslation.value;
+      final showGrammar = controller.showGrammar.value;
       _maybeFollowCurrent(currentIndex);
 
       final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -312,6 +316,7 @@ class _StudyContentState extends State<_StudyContent> {
                     showRomaji: showRomaji,
                     showPosColors: showPosColors,
                     showTranslation: showTranslation,
+                    showGrammar: showGrammar,
                     onTap: () => controller.seekTo(index),
                   ),
                 );
@@ -358,8 +363,13 @@ class _StudyOptions extends StatelessWidget {
             selected: controller.showTranslation.value,
             onTap: controller.showTranslation.toggle,
           ),
+          _StudyToggle(
+            label: '语法',
+            selected: controller.showGrammar.value,
+            onTap: controller.showGrammar.toggle,
+          ),
           IconButton(
-            tooltip: '词性颜色说明',
+            tooltip: '词性标注说明',
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -422,7 +432,7 @@ void _showPosLegend(BuildContext context) {
     builder: (context) {
       final scheme = Theme.of(context).colorScheme;
       return AlertDialog(
-        title: const Text('词性颜色'),
+        title: const Text('词性标注'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -442,7 +452,7 @@ void _showPosLegend(BuildContext context) {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        entry.key,
+                        '${entry.key}（${JapaneseToken.shortPosLabel(entry.key)}）',
                         style: TextStyle(color: scheme.onSurface),
                       ),
                     ],
@@ -450,6 +460,7 @@ void _showPosLegend(BuildContext context) {
                 ),
               const SizedBox(height: 8),
               Text(
+                '每个词下方的小字是词性简称（名/动/形/助等）；长按单词可看完整词性、读音和原形。'
                 '标点符号等未着色的词没有匹配到上面的词性。',
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
