@@ -355,7 +355,7 @@ List<SettingsModel> get styleSettings => [
     leading: const Icon(Icons.invert_colors),
     title: '纯黑主题',
     setKey: SettingBoxKey.isPureBlackTheme,
-    defaultVal: false,
+    defaultVal: true,
     onChanged: (value) {
       if (ThemeUtils.isDarkMode || Pref.darkVideoPage) {
         Get.updateMyAppTheme();

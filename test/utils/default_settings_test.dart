@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:PiliPlus/models/common/theme/theme_color_type.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/official_verify_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -50,5 +51,11 @@ void main() {
     expect(OfficialVerifyFilter.isBlueType(-1), isFalse);
     expect(OfficialVerifyFilter.isBlueOfficial(1), isTrue);
     expect(OfficialVerifyFilter.isBlueOfficial(0), isFalse);
+  });
+
+  test('theme defaults are pure black, deep purple, without dynamic color', () {
+    expect(Pref.isPureBlackTheme, isTrue);
+    expect(Pref.dynamicColor, isFalse);
+    expect(colorThemeTypes[Pref.customColor].label, '深紫色');
   });
 }
