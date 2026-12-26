@@ -28,6 +28,7 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/search_filter.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:file_picker/file_picker.dart';
@@ -127,6 +128,12 @@ List<SettingsModel> get extraSettings => [
     leading: Icon(Icons.history),
     setKey: SettingBoxKey.recordSearchHistory,
     defaultVal: true,
+  ),
+  getBanWordModel(
+    title: '搜索结果关键词过滤',
+    key: SettingBoxKey.banWordForSearch,
+    banScope: '搜索结果（标题、UP名等）',
+    onChanged: SearchFilter.update,
   ),
   SwitchModel(
     title: '预览 Live Photo',
