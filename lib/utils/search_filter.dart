@@ -23,4 +23,23 @@ abstract final class SearchFilter {
     }
     return false;
   }
+
+  /// Whether any of [texts] literally contains the search query.
+  ///
+  /// This is a plain (case-insensitive) substring check, not a regex.
+  static bool matchesQuery(String? keyword, Iterable<String?> texts) {
+    final query = keyword?.trim();
+    if (query == null || query.isEmpty) return true;
+    final lowerQuery = query.toLowerCase();
+    for (final text in texts) {
+      if (text != null && text.toLowerCase().contains(lowerQuery)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Applies the "search results must contain the search term" setting.
+  static bool allowByQuery(String? keyword, Iterable<String?> texts) =>
+      !Pref.requireSearchKeyword || matchesQuery(keyword, texts);
 }

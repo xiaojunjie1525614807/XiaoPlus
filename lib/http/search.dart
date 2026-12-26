@@ -102,12 +102,16 @@ abstract final class SearchHttp {
         try {
           return Success(
             switch (searchType) {
-              .all => SearchVideoData.fromSearchAll(dataData),
-              .video => SearchVideoData.fromJson(dataData),
-              .media_bangumi || .media_ft => SearchPgcData.fromJson(dataData),
-              .live_room => SearchLiveData.fromJson(dataData),
-              .bili_user => SearchUserData.fromJson(dataData),
-              .article => SearchArticleData.fromJson(dataData),
+              .all => SearchVideoData.fromSearchAll(dataData, keyword: keyword),
+              .video => SearchVideoData.fromJson(dataData, keyword: keyword),
+              .media_bangumi ||
+              .media_ft => SearchPgcData.fromJson(dataData, keyword: keyword),
+              .live_room => SearchLiveData.fromJson(dataData, keyword: keyword),
+              .bili_user => SearchUserData.fromJson(dataData, keyword: keyword),
+              .article => SearchArticleData.fromJson(
+                dataData,
+                keyword: keyword,
+              ),
             } as R,
           );
         } catch (e, s) {

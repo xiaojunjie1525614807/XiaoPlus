@@ -285,6 +285,9 @@ abstract final class Pref {
   static String get banWordForSearch =>
       _setting.get(SettingBoxKey.banWordForSearch, defaultValue: '');
 
+  static bool get requireSearchKeyword =>
+      _setting.get(SettingBoxKey.requireSearchKeyword, defaultValue: true);
+
   static String get banWordForReply =>
       _setting.get(SettingBoxKey.banWordForReply, defaultValue: '');
 

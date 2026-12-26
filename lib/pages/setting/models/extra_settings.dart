@@ -135,6 +135,13 @@ List<SettingsModel> get extraSettings => [
     banScope: '搜索结果（标题、UP名等）',
     onChanged: SearchFilter.update,
   ),
+  const SwitchModel(
+    title: '搜索结果必须包含搜索词',
+    subtitle: '视频、直播、番剧、专栏按标题，用户按用户名匹配；不含搜索词的结果会消失',
+    leading: Icon(Icons.text_fields),
+    setKey: SettingBoxKey.requireSearchKeyword,
+    defaultVal: true,
+  ),
   SwitchModel(
     title: '预览 Live Photo',
     subtitle: '开启则以视频形式预览 Live Photo，否则预览静态图片',

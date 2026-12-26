@@ -17,4 +17,12 @@ void main() {
     expect(SearchFilter.enableFilter, isFalse);
     expect(SearchFilter.isBlockedAny(['任何内容']), isFalse);
   });
+
+  test('matches the search query literally and case-insensitively', () {
+    expect(SearchFilter.matchesQuery('原神', ['原神攻略']), isTrue);
+    expect(SearchFilter.matchesQuery(' 原神 ', ['这是原神']), isTrue);
+    expect(SearchFilter.matchesQuery('abc', ['ABC video']), isTrue);
+    expect(SearchFilter.matchesQuery('原神', ['崩铁']), isFalse);
+    expect(SearchFilter.matchesQuery('', ['任何内容']), isTrue);
+  });
 }
