@@ -67,7 +67,7 @@ List<SettingsModel> get recommendSettings => [
       RecommendFilter.rcmdRegExp = value;
       RecommendFilter.enableFilter = value.pattern.isNotEmpty;
     },
-    banScope: '推荐、热门、分区、相关视频（含标题、tag、UP名）',
+    banScope: '推荐、热门、分区、相关视频（含标题、UP名）',
   ),
   _getAllowWordModel(),
   getBanWordModel(
@@ -104,11 +104,19 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '过滤器也应用于详情页相关视频',
-    subtitle: '控制时长、播放量、点赞率过滤；强制关键词（含相关视频 tag、UP名）始终生效',
+    subtitle: '控制时长、播放量、点赞率过滤；强制关键词（标题、UP名）始终生效',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
     defaultVal: true,
     onChanged: (value) => RecommendFilter.applyFilterToRelatedVideos = value,
+  ),
+  SwitchModel(
+    title: '相关视频按 tag 过滤',
+    subtitle: '开启后每个详情页会额外请求相关视频标签（约最多 40 次，带缓存）；关闭后只按标题、UP主过滤',
+    leading: const Icon(Icons.tag_outlined),
+    setKey: SettingBoxKey.enableRelatedTagFilter,
+    defaultVal: true,
+    onChanged: (value) => RecommendFilter.enableRelatedTagFilter = value,
   ),
 ];
 

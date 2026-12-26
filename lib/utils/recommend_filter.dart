@@ -11,6 +11,7 @@ abstract final class RecommendFilter {
   static int minLikeRatioForRecommend = Pref.minLikeRatioForRecommend;
   static bool exemptFilterForFollowed = Pref.exemptFilterForFollowed;
   static bool applyFilterToRelatedVideos = Pref.applyFilterToRelatedVideos;
+  static bool enableRelatedTagFilter = Pref.enableRelatedTagFilter;
   static RegExp rcmdRegExp = FilterWords.compile(Pref.banWordForRecommend);
   static bool enableFilter = rcmdRegExp.pattern.isNotEmpty;
   static KeywordAllowList allowList = KeywordAllowList(

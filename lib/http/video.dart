@@ -433,31 +433,55 @@ abstract final class VideoHttp {
 
   static final Map<String, ({List<String> tags, DateTime expires})>
   _relatedTagsCache = {};
+  static final Map<String, Future<List<String>?>> _relatedTagRequests = {};
+  static DateTime? _relatedTagCooldownUntil;
+  static const int _relatedTagCacheLimit = 512;
+  static const Duration _relatedTagCacheTtl = Duration(hours: 2);
 
   /// 相关视频接口不返回 UP 主标签，按需拉取并在内存里缓存。
   ///
-  /// 并发限制为 4，避免单次打开详情页时同时发出大量请求。
+  /// 并发限制为 4，做请求去重，并在遇到频率限制时暂停查询。
   static Future<void> _loadRelatedTags(List<HotVideoItemModel>? items) async {
-    if (items == null || items.isEmpty) return;
+    if (items == null ||
+        items.isEmpty ||
+        !RecommendFilter.enableRelatedTagFilter ||
+        (_relatedTagCooldownUntil?.isAfter(DateTime.now()) ?? false)) {
+      return;
+    }
     var index = 0;
     Future<void> worker() async {
       while (true) {
         if (index >= items.length) return;
+        if (_relatedTagCooldownUntil?.isAfter(DateTime.now()) ?? false) return;
         final item = items[index++];
         final bvid = item.bvid;
         if (bvid == null) continue;
+        final now = DateTime.now();
         final cached = _relatedTagsCache[bvid];
-        List<String> tags;
-        if (cached != null && cached.expires.isAfter(DateTime.now())) {
+        List<String>? tags;
+        if (cached != null && cached.expires.isAfter(now)) {
           tags = cached.tags;
+          _relatedTagsCache
+            ..remove(bvid)
+            ..[bvid] = cached;
         } else {
-          tags = await _fetchTagNames(bvid);
-          _relatedTagsCache[bvid] = (
-            tags: tags,
-            expires: DateTime.now().add(const Duration(minutes: 30)),
-          );
+          final request = _relatedTagRequests[bvid] ??= _fetchTagNames(
+            bvid,
+          ).whenComplete(() => _relatedTagRequests.remove(bvid));
+          tags = await request;
+          if (tags != null) {
+            _relatedTagsCache
+              ..remove(bvid)
+              ..[bvid] = (
+                tags: tags,
+                expires: now.add(_relatedTagCacheTtl),
+              );
+            while (_relatedTagsCache.length > _relatedTagCacheLimit) {
+              _relatedTagsCache.remove(_relatedTagsCache.keys.first);
+            }
+          }
         }
-        if (tags.isNotEmpty) {
+        if (tags != null && tags.isNotEmpty) {
           item.tagNames = tags;
         }
       }
@@ -466,13 +490,14 @@ abstract final class VideoHttp {
     await Future.wait(List.generate(4, (_) => worker()));
   }
 
-  static Future<List<String>> _fetchTagNames(String bvid) async {
+  static Future<List<String>?> _fetchTagNames(String bvid) async {
     try {
       final res = await Request().get(
         Api.videoTags,
         queryParameters: {'bvid': bvid},
       );
-      if (res.data['code'] == 0) {
+      final code = res.data['code'];
+      if (code == 0) {
         final data = res.data['data'];
         if (data is List) {
           return data
@@ -480,9 +505,25 @@ abstract final class VideoHttp {
               .whereType<String>()
               .toList(growable: false);
         }
+        return null;
       }
-    } catch (_) {}
-    return const [];
+      if (code == -412 || code == -509) {
+        _relatedTagCooldownUntil = DateTime.now().add(
+          const Duration(minutes: 2),
+        );
+      }
+      return null;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 412 || status == 429) {
+        _relatedTagCooldownUntil = DateTime.now().add(
+          const Duration(minutes: 2),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // 获取点赞/投币/收藏状态 pgc

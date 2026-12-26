@@ -679,6 +679,11 @@ abstract final class Pref {
     defaultValue: true,
   );
 
+  static bool get enableRelatedTagFilter => _setting.get(
+    SettingBoxKey.enableRelatedTagFilter,
+    defaultValue: true,
+  );
+
   static bool get enableBackgroundPlay =>
       _setting.get(SettingBoxKey.enableBackgroundPlay, defaultValue: true);
 

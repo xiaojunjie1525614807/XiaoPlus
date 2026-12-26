@@ -59,6 +59,7 @@ abstract final class SettingBoxKey {
       banWordForSearch = 'banWordForSearch',
       requireSearchKeyword = 'requireSearchKeyword',
       applyFilterToRelatedVideos = 'applyFilterToRelatedVideos',
+      enableRelatedTagFilter = 'enableRelatedTagFilter',
       autoUpdate = 'autoUpdate',
       maxCacheSize = 'maxCacheSize',
       defaultShowComment = 'defaultShowComment',
