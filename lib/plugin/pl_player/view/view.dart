@@ -35,6 +35,7 @@ import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/post_panel/popup_menu_text.dart';
 import 'package:PiliPlus/pages/video/post_panel/view.dart';
+import 'package:PiliPlus/pages/video/study/widgets/japanese_study_panel.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_control_type.dart';
@@ -675,6 +676,27 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     child: const Text(
                       "关闭字幕",
                       style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  PopupMenuItem<int>(
+                    value: -1,
+                    height: 35,
+                    onTap: () {
+                      final study = videoDetailController.japaneseStudy;
+                      if (study.enabled.value) {
+                        study.stop();
+                      } else {
+                        study.start();
+                      }
+                    },
+                    child: Text(
+                      videoDetailController.japaneseStudy.enabled.value
+                          ? '退出日语学习'
+                          : '日语学习模式',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
                       ),
@@ -1347,17 +1369,29 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
         if (!isLive)
           Positioned.fill(
-            child: IgnorePointer(
-              ignoring: !plPlayerController.enableDragSubtitle,
-              child: Obx(
-                () => SubtitleView(
+            child: Obx(() {
+              final study = videoDetailController.japaneseStudy;
+              if (study.enabled.value) {
+                if (!plPlayerController.isFullScreen.value) {
+                  return const SizedBox.shrink();
+                }
+                return IgnorePointer(
+                  child: JapaneseStudyOverlay(
+                    controller: study,
+                    bottom: plPlayerController.showControls.value ? 86 : 30,
+                  ),
+                );
+              }
+              return IgnorePointer(
+                ignoring: !plPlayerController.enableDragSubtitle,
+                child: SubtitleView(
                   controller: videoController,
                   configuration: plPlayerController.subtitleConfig.value,
                   enableDragSubtitle: plPlayerController.enableDragSubtitle,
                   onUpdatePadding: plPlayerController.onUpdatePadding,
                 ),
-              ),
-            ),
+              );
+            }),
           ),
 
         if (plPlayerController.enableTapDm)

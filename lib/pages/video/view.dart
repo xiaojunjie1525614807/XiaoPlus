@@ -44,6 +44,7 @@ import 'package:PiliPlus/pages/video/related/view.dart';
 import 'package:PiliPlus/pages/video/reply/controller.dart';
 import 'package:PiliPlus/pages/video/reply/view.dart';
 import 'package:PiliPlus/pages/video/view_point/view.dart';
+import 'package:PiliPlus/pages/video/study/widgets/japanese_study_panel.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/intro_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
@@ -537,22 +538,28 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             _headerSliverBuilder(isPipMode, isFullScreen),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: Column(
-            children: [
-              buildTabBar(onTap: videoDetailController.animToTop),
-              Expanded(
-                child: tabBarView(
-                  hitTestBehavior: .translucent,
-                  controller: videoDetailController.tabCtr,
-                  children: [
-                    videoIntro(needCtr: false),
-                    if (videoDetailController.showReply)
-                      videoReplyPanel(isNested: true),
-                    if (_shouldShowSeasonPanel) seasonPanel,
-                  ],
-                ),
-              ),
-            ],
+          body: Obx(
+            () => videoDetailController.japaneseStudy.enabled.value
+                ? JapaneseStudyPanel(
+                    controller: videoDetailController.japaneseStudy,
+                  )
+                : Column(
+                    children: [
+                      buildTabBar(onTap: videoDetailController.animToTop),
+                      Expanded(
+                        child: tabBarView(
+                          hitTestBehavior: .translucent,
+                          controller: videoDetailController.tabCtr,
+                          children: [
+                            videoIntro(needCtr: false),
+                            if (videoDetailController.showReply)
+                              videoReplyPanel(isNested: true),
+                            if (_shouldShowSeasonPanel) seasonPanel,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -1085,6 +1092,21 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     ),
     itemBuilder: (BuildContext context) => <PopupMenuEntry>[
       PopupMenuItem(
+        onTap: () {
+          final study = videoDetailController.japaneseStudy;
+          if (study.enabled.value) {
+            study.stop();
+          } else {
+            study.start();
+          }
+        },
+        child: Text(
+          videoDetailController.japaneseStudy.enabled.value
+              ? '退出日语学习'
+              : '日语学习模式',
+        ),
+      ),
+      PopupMenuItem(
         onTap: introController.viewLater,
         child: const Text('稍后再看'),
       ),
@@ -1220,33 +1242,42 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         player: videoPlayer(),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: ScaffoldLayout(
-            appBar: buildTabBar(
-              introText: '相关视频',
-              showIntro: videoDetailController.isFileSource ? true : showIntro,
-            ),
-            body: tabBarView(
-              controller: videoDetailController.tabCtr,
-              children: [
-                if (videoDetailController.isFileSource)
-                  localIntroPanel()
-                else if (showIntro)
-                  KeepAliveWrapper(
-                    child: CustomScrollView(
-                      key: const PageStorageKey(CommonIntroController),
-                      controller: videoDetailController.effectiveIntroScrollCtr,
-                      slivers: [
-                        RelatedVideoPanel(
-                          key: videoRelatedKey,
-                          heroTag: heroTag,
-                        ),
+          body: Obx(
+            () => videoDetailController.japaneseStudy.enabled.value
+                ? JapaneseStudyPanel(
+                    controller: videoDetailController.japaneseStudy,
+                  )
+                : ScaffoldLayout(
+                    appBar: buildTabBar(
+                      introText: '相关视频',
+                      showIntro: videoDetailController.isFileSource
+                          ? true
+                          : showIntro,
+                    ),
+                    body: tabBarView(
+                      controller: videoDetailController.tabCtr,
+                      children: [
+                        if (videoDetailController.isFileSource)
+                          localIntroPanel()
+                        else if (showIntro)
+                          KeepAliveWrapper(
+                            child: CustomScrollView(
+                              key: const PageStorageKey(CommonIntroController),
+                              controller:
+                                  videoDetailController.effectiveIntroScrollCtr,
+                              slivers: [
+                                RelatedVideoPanel(
+                                  key: videoRelatedKey,
+                                  heroTag: heroTag,
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (videoDetailController.showReply) videoReplyPanel(),
+                        if (_shouldShowSeasonPanel) seasonPanel,
                       ],
                     ),
                   ),
-                if (videoDetailController.showReply) videoReplyPanel(),
-                if (_shouldShowSeasonPanel) seasonPanel,
-              ],
-            ),
           ),
         ),
         padding: padding,

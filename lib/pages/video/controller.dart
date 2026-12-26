@@ -47,6 +47,7 @@ import 'package:PiliPlus/pages/video/medialist/view.dart';
 import 'package:PiliPlus/pages/video/note/view.dart';
 import 'package:PiliPlus/pages/video/post_panel/view.dart';
 import 'package:PiliPlus/pages/video/send_danmaku/view.dart';
+import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
@@ -113,6 +114,7 @@ class VideoDetailController extends GetxController
 
   /// tabs相关配置
   late TabController tabCtr;
+  late final JapaneseStudyController japaneseStudy;
 
   // 请求返回的视频信息
   late PlayUrlModel data;
@@ -389,6 +391,7 @@ class VideoDetailController extends GetxController
           ? 1
           : 0,
     );
+    japaneseStudy = Get.put(JapaneseStudyController(this), tag: heroTag);
   }
 
   Future<void> getMediaList({
@@ -1249,10 +1252,12 @@ class VideoDetailController extends GetxController
     _toolbarAnimCtr?.dispose();
     _toolbarAnimCtr = null;
     onShowSettingSheet = null;
+    Get.delete<JapaneseStudyController>(tag: heroTag, force: true);
     super.onClose();
   }
 
   void onReset({bool isStein = false}) {
+    japaneseStudy.onVideoChanged();
     if (isFileSource) {
       cacheLocalProgress();
     }
