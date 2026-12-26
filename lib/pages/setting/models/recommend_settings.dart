@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
@@ -68,6 +69,7 @@ List<SettingsModel> get recommendSettings => [
     },
     banScope: '推荐、热门、分区、相关视频',
   ),
+  _getAllowWordModel(),
   getBanWordModel(
     title: '分区关键词过滤',
     key: SettingBoxKey.banWordForZone,
@@ -109,6 +111,74 @@ List<SettingsModel> get recommendSettings => [
     onChanged: (value) => RecommendFilter.applyFilterToRelatedVideos = value,
   ),
 ];
+
+SettingsModel _getAllowWordModel() {
+  String allowWord = GStorage.setting.get(
+    SettingBoxKey.allowWordForRecommend,
+    defaultValue: '',
+  );
+  return NormalModel(
+    title: '标题关键词白名单',
+    leading: const Icon(Icons.playlist_add_check_outlined),
+    getSubtitle: () {
+      if (allowWord.isEmpty) {
+        return '仅首页推荐；留空不限制\n点击添加';
+      }
+      return '仅首页推荐；已关注UP也需匹配\n$allowWord';
+    },
+    onTap: (context, setState) {
+      String editValue = allowWord;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          constraints: Style.dialogFixedConstraints,
+          title: const Text('标题关键词白名单'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('使用 | 或换行隔开，标题包含任意一个词才显示（不区分大小写）'),
+              TextFormField(
+                autofocus: true,
+                initialValue: editValue,
+                textInputAction: TextInputAction.newline,
+                minLines: 1,
+                maxLines: 4,
+                onChanged: (value) => editValue = value,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: Get.back,
+              child: Text(
+                '取消',
+                style: TextStyle(color: ColorScheme.of(context).outline),
+              ),
+            ),
+            TextButton(
+              child: const Text('保存'),
+              onPressed: () {
+                Get.back();
+                allowWord = editValue.trim();
+                RecommendFilter.setAllowWords(allowWord);
+                GStorage.setting.put(
+                  SettingBoxKey.allowWordForRecommend,
+                  allowWord,
+                );
+                setState();
+                SmartDialog.showToast('已保存');
+                if (Get.isRegistered<RcmdController>()) {
+                  Get.find<RcmdController>().onReload();
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
 
 Future<void> _showRcmdSourceDialog(
   BuildContext context,

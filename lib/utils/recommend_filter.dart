@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/utils/keyword_allow_list.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 abstract final class RecommendFilter {
@@ -12,9 +13,20 @@ abstract final class RecommendFilter {
     caseSensitive: false,
   );
   static bool enableFilter = rcmdRegExp.pattern.isNotEmpty;
+  static KeywordAllowList allowList = KeywordAllowList(
+    Pref.allowWordForRecommend,
+  );
+
+  static void setAllowWords(String source) {
+    allowList = KeywordAllowList(source);
+  }
 
   // (web/app)rcmd
   static bool filterWithExempt(BaseVideoItemModel videoItem) {
+    // 首页推荐白名单是硬性条件，已关注 UP 也不能绕过。
+    if (!allowList.allows(videoItem.title)) {
+      return true;
+    }
     //由于相关视频中没有已关注标签，只能视为非关注视频
     if (videoItem.isFollowed && exemptFilterForFollowed) {
       return false;

@@ -55,6 +55,7 @@ abstract final class SettingBoxKey {
       minLikeRatioForRecommend = 'minLikeRatioForRecommend',
       exemptFilterForFollowed = 'exemptFilterForFollowed',
       banWordForRecommend = 'banWordForRecommend',
+      allowWordForRecommend = 'allowWordForRecommend',
       banWordForSearch = 'banWordForSearch',
       requireSearchKeyword = 'requireSearchKeyword',
       applyFilterToRelatedVideos = 'applyFilterToRelatedVideos',

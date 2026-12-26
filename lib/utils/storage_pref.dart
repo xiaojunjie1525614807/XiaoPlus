@@ -282,6 +282,9 @@ abstract final class Pref {
   static String get banWordForRecommend =>
       _setting.get(SettingBoxKey.banWordForRecommend, defaultValue: '');
 
+  static String get allowWordForRecommend =>
+      _setting.get(SettingBoxKey.allowWordForRecommend, defaultValue: '');
+
   static String get banWordForSearch =>
       _setting.get(SettingBoxKey.banWordForSearch, defaultValue: '');
 
