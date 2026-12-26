@@ -28,6 +28,10 @@ void main() {
         'rh',
         'ru',
         '华',
+        '底线',
+        '翻车',
+        '爱国',
+        '盘',
       ]) {
         expect(
           regex.hasMatch('前缀 $word 后缀'),
