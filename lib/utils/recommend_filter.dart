@@ -1,29 +1,33 @@
 import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/keyword_allow_list.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 abstract final class RecommendFilter {
+  static const List<String> builtInAllowWords = ['AI', '日腐'];
+
   static int minDurationForRcmd = Pref.minDurationForRcmd;
   static int minPlayForRcmd = Pref.minPlayForRcmd;
   static int minLikeRatioForRecommend = Pref.minLikeRatioForRecommend;
   static bool exemptFilterForFollowed = Pref.exemptFilterForFollowed;
   static bool applyFilterToRelatedVideos = Pref.applyFilterToRelatedVideos;
-  static RegExp rcmdRegExp = RegExp(
-    Pref.banWordForRecommend,
-    caseSensitive: false,
-  );
+  static RegExp rcmdRegExp = FilterWords.compile(Pref.banWordForRecommend);
   static bool enableFilter = rcmdRegExp.pattern.isNotEmpty;
   static KeywordAllowList allowList = KeywordAllowList(
     Pref.allowWordForRecommend,
+    builtIn: builtInAllowWords,
   );
 
   static void setAllowWords(String source) {
-    allowList = KeywordAllowList(source);
+    allowList = KeywordAllowList(source, builtIn: builtInAllowWords);
   }
 
   // (web/app)rcmd
   static bool filterWithExempt(BaseVideoItemModel videoItem) {
-    // 首页推荐白名单是硬性条件，已关注 UP 也不能绕过。
+    // 过滤词优先于白名单和已关注UP豁免；白名单始终包含内置词 AI|日腐。
+    if (filterTitle(videoItem.title)) {
+      return true;
+    }
     if (!allowList.allows(videoItem.title)) {
       return true;
     }

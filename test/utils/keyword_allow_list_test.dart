@@ -36,5 +36,21 @@ void main() {
       expect(allowList.allows('星穹铁道新角色'), isTrue);
       expect(allowList.allows('明日方舟'), isFalse);
     });
+
+    test('always adds built-in recommendation keywords', () {
+      final allowList = KeywordAllowList('', builtIn: ['AI', '日腐']);
+
+      expect(allowList.allows('AI绘画'), isTrue);
+      expect(allowList.allows('日腐动画'), isTrue);
+      expect(allowList.allows('原神'), isFalse);
+    });
+
+    test('user keywords are appended to built-in keywords', () {
+      final allowList = KeywordAllowList('原神', builtIn: ['AI', '日腐']);
+
+      expect(allowList.allows('原神'), isTrue);
+      expect(allowList.allows('AI'), isTrue);
+      expect(allowList.allows('明日方舟'), isFalse);
+    });
   });
 }

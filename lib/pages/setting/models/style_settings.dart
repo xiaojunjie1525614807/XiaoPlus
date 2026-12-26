@@ -400,6 +400,7 @@ List<SettingsModel> get styleSettings => [
         'key': SettingBoxKey.tabBarSort,
         'defaultBars': HomeTabType.values,
         'title': '首页标签页',
+        'defaultSelected': [HomeTabType.bangumi.index],
       },
     ),
     title: '首页标签页',

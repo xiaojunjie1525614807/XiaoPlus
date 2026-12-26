@@ -1,14 +1,14 @@
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 /// Keyword filter for search results.
 ///
-/// Like the other keyword filters, this uses a regular expression and can be
-/// disabled by leaving it empty.
+/// 关键词过滤使用正则，并始终附加内置强制词。
 abstract final class SearchFilter {
   static RegExp? _regExp;
 
   static RegExp get regExp =>
-      _regExp ??= RegExp(Pref.banWordForSearch, caseSensitive: false);
+      _regExp ??= FilterWords.compile(Pref.banWordForSearch);
 
   static bool get enableFilter => regExp.pattern.isNotEmpty;
 

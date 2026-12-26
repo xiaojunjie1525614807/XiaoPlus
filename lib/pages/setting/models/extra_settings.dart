@@ -194,14 +194,14 @@ List<SettingsModel> get extraSettings => [
     subtitle: '是否展示「大家都在搜」',
     leading: Icon(Icons.data_thresholding_outlined),
     setKey: SettingBoxKey.enableHotKey,
-    defaultVal: true,
+    defaultVal: false,
   ),
   const SwitchModel(
     title: '搜索发现',
     subtitle: '是否展示「搜索发现」',
     leading: Icon(Icons.search_outlined),
     setKey: SettingBoxKey.enableSearchRcmd,
-    defaultVal: true,
+    defaultVal: false,
   ),
   SwitchModel(
     title: '搜索默认词',

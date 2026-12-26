@@ -4,6 +4,7 @@ import 'package:PiliPlus/pages/setting/widgets/normal_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/popup_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -218,10 +219,11 @@ SettingsModel getBanWordModel({
     title: title,
     getSubtitle: () {
       final subtitle = banWord.isEmpty ? "点击添加" : banWord;
+      const builtIn = '强制包含: ${FilterWords.builtIn}';
       if (banScope != null) {
-        return '作用域: $banScope\n$subtitle';
+        return '作用域: $banScope\n$builtIn\n$subtitle';
       }
-      return subtitle;
+      return '$builtIn\n$subtitle';
     },
     onTap: (context, setState) {
       String editValue = banWord;
@@ -235,6 +237,7 @@ SettingsModel getBanWordModel({
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('使用|隔开，如：尝试|测试'),
+              const Text('强制包含: ${FilterWords.builtIn}（始终生效）'),
               TextFormField(
                 autofocus: true,
                 initialValue: editValue,
@@ -259,7 +262,7 @@ SettingsModel getBanWordModel({
                 Get.back();
                 banWord = editValue;
                 setState();
-                onChanged(RegExp(banWord, caseSensitive: false));
+                onChanged(FilterWords.compile(banWord));
                 SmartDialog.showToast('已保存');
                 GStorage.setting.put(key, banWord);
               },

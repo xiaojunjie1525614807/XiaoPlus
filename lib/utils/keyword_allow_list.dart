@@ -6,14 +6,18 @@ class KeywordAllowList {
 
   final List<String> keywords;
 
-  KeywordAllowList(String source)
-    : keywords = List.unmodifiable(
-        source
-            .split(_separator)
-            .map((e) => e.trim().toLowerCase())
-            .where((e) => e.isNotEmpty)
-            .toSet(),
-      );
+  KeywordAllowList(
+    String source, {
+    Iterable<String> builtIn = const [],
+  }) : keywords = List.unmodifiable({
+         ...builtIn
+             .map((e) => e.trim().toLowerCase())
+             .where((e) => e.isNotEmpty),
+         ...source
+             .split(_separator)
+             .map((e) => e.trim().toLowerCase())
+             .where((e) => e.isNotEmpty),
+       });
 
   bool get isEmpty => keywords.isEmpty;
 

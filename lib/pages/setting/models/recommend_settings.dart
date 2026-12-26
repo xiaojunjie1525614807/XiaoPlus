@@ -96,7 +96,7 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '已关注UP豁免推荐过滤',
-    subtitle: '推荐中已关注用户发布的内容不会被过滤',
+    subtitle: '已关注UP可豁免时长、播放量过滤；关键词过滤和白名单仍会生效',
     leading: const Icon(Icons.favorite_border_outlined),
     setKey: SettingBoxKey.exemptFilterForFollowed,
     defaultVal: true,
@@ -121,10 +121,11 @@ SettingsModel _getAllowWordModel() {
     title: '标题关键词白名单',
     leading: const Icon(Icons.playlist_add_check_outlined),
     getSubtitle: () {
+      final builtIn = '强制包含: ${RecommendFilter.builtInAllowWords.join('|')}';
       if (allowWord.isEmpty) {
-        return '仅首页推荐；留空不限制\n点击添加';
+        return '仅首页推荐；留空仍保留内置词\n$builtIn\n点击添加';
       }
-      return '仅首页推荐；已关注UP也需匹配\n$allowWord';
+      return '仅首页推荐；已关注UP也需匹配\n$builtIn\n$allowWord';
     },
     onTap: (context, setState) {
       String editValue = allowWord;
@@ -138,6 +139,10 @@ SettingsModel _getAllowWordModel() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('使用 | 或换行隔开，标题包含任意一个词才显示（不区分大小写）'),
+              Text(
+                '强制包含: ${RecommendFilter.builtInAllowWords.join('|')}（始终生效）',
+              ),
+              const Text('同时命中过滤词时，以过滤词为准'),
               TextFormField(
                 autofocus: true,
                 initialValue: editValue,

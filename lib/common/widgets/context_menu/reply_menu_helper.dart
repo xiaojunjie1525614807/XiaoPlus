@@ -54,15 +54,19 @@ void showReplyCopyDialog(
                         ),
                       ),
                       onConfirm: () {
-                        final filter = ReplyGrpc.replyRegExp.pattern + text;
-                        ReplyGrpc.replyRegExp = RegExp(
-                          filter,
+                        final newText = RegExp.escape(state.selectedText!);
+                        final oldFilter = Pref.banWordForReply.trim();
+                        final newFilter = oldFilter.isEmpty
+                            ? newText
+                            : '$oldFilter|$newText';
+                        ReplyGrpc.replyRegExp = FilterWords.compile(
+                          newFilter,
                           caseSensitive: true,
                         );
                         ReplyGrpc.enableFilter = true;
                         GStorage.setting.put(
                           SettingBoxKey.banWordForReply,
-                          filter,
+                          newFilter,
                         );
                         SmartDialog.showToast('已保存');
                       },
