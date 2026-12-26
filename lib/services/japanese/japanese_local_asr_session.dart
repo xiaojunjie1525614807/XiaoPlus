@@ -75,6 +75,7 @@ class JapaneseLocalAsrSession {
           responsePort: responsePort.sendPort,
           modelDirectory: model.directoryPath,
           familyName: model.family.name,
+          featureDim: model.featureDim,
         ),
         debugName: 'JapaneseLocalAsr',
         onError: responsePort.sendPort,
@@ -142,11 +143,13 @@ class _JapaneseLocalAsrWorkerStart {
     required this.responsePort,
     required this.modelDirectory,
     required this.familyName,
+    required this.featureDim,
   });
 
   final SendPort responsePort;
   final String modelDirectory;
   final String familyName;
+  final int featureDim;
 }
 
 @pragma('vm:entry-point')
@@ -183,8 +186,21 @@ void _japaneseLocalAsrWorker(_JapaneseLocalAsrWorkerStart start) {
         debug: false,
         provider: 'cpu',
       ),
+      JapaneseLocalAsrFamily.transducer => sherpa_onnx.OfflineModelConfig(
+        transducer: sherpa_onnx.OfflineTransducerModelConfig(
+          encoder: path.join(start.modelDirectory, 'encoder.q8.onnx'),
+          decoder: path.join(start.modelDirectory, 'decoder.onnx'),
+          joiner: path.join(start.modelDirectory, 'joiner.onnx'),
+        ),
+        tokens: path.join(start.modelDirectory, 'tokens.txt'),
+        modelType: 'transducer',
+        numThreads: 4,
+        debug: false,
+        provider: 'cpu',
+      ),
     };
     final config = sherpa_onnx.OfflineRecognizerConfig(
+      feat: sherpa_onnx.FeatureConfig(featureDim: start.featureDim),
       model: modelConfig,
     );
     recognizer = sherpa_onnx.OfflineRecognizer(config);

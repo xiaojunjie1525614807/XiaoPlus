@@ -191,7 +191,7 @@ class JapaneseStudyController extends GetxController {
     final reason = switch (config.engine) {
       JapaneseAsrEngine.local =>
         '当前识别方式是“本地离线”，但所选模型 '
-            '${selectedLocalModel.displayName} 尚未下载。',
+            '${selectedLocalModel.shortName} 尚未下载。',
       JapaneseAsrEngine.cloud => '云端百炼尚未配置 API Host 或 API Key。',
       JapaneseAsrEngine.auto => '没有已下载的本地模型，也没有配置云端识别。',
     };
@@ -204,8 +204,8 @@ class JapaneseStudyController extends GetxController {
             '没有找到日语字幕，也没有可用的识别方式。\n\n'
             '$reason\n\n'
             '请到“设置 → 播放器设置 → 日语学习 AI 识别”：\n'
-            '• 下载本地模型：Moonshine（快速，约 135 MB）'
-            '或 Haas-ja（高精度，约 629 MB）；\n'
+            '• 下载本地模型：Moonshine（最轻，约 135 MB）、Kanaria（快速，约 274 MB）'
+            '或 Haas-ja v1.5（高精度，约 866 MB）；\n'
             '• 或填写阿里云百炼 API Host 和 API Key；\n'
             '• 自动模式会使用已安装的本地模型。',
           ),
@@ -250,13 +250,13 @@ class JapaneseStudyController extends GetxController {
         : '按音频时长计费，当前公开价约 ¥0.00022/秒。';
     final fallbackNote =
         isLocal && localModel != null && localModel.id != config.localModelId
-        ? '当前选择的是 ${selectedLocalModel.displayName}，但它尚未下载；'
-              '自动模式暂时改用 ${localModel.displayName}。\n\n'
+        ? '当前选择的是 ${selectedLocalModel.shortName}，但它尚未下载；'
+              '自动模式暂时改用 ${localModel.shortName}。\n\n'
         : '';
     final localDescription = isLocal
         ? (localModel!.isFast
-              ? '${localModel.displayName}（快速轻量）'
-              : '${localModel.displayName}（高精度，识别会比 Moonshine 慢，'
+              ? '${localModel.shortName}（快速轻量）'
+              : '${localModel.shortName}（高精度，识别会比 Moonshine 慢，'
                     '可能更耗电）')
         : '';
     final content = isLocal

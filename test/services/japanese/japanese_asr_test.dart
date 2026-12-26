@@ -84,14 +84,14 @@ void main() {
 
     test('auto prefers the selected model and can use a fallback', () {
       final runtime = resolve(
-        selectedModel: JapaneseLocalAsrModel.haas,
+        selectedModel: JapaneseLocalAsrModel.haasV15,
         selectedInstalled: true,
       );
-      expect(runtime?.localModel, JapaneseLocalAsrModel.haas);
+      expect(runtime?.localModel, JapaneseLocalAsrModel.haasV15);
       expect(runtime?.cacheVariant, contains('haas-ja'));
 
       final fallback = resolve(
-        selectedModel: JapaneseLocalAsrModel.haas,
+        selectedModel: JapaneseLocalAsrModel.haasV15,
         selectedInstalled: false,
         fallbackLocalModel: JapaneseLocalAsrModel.moonshine,
       );
@@ -130,7 +130,7 @@ void main() {
         resolve(
           engine: JapaneseAsrEngine.local,
           selectedInstalled: false,
-          fallbackLocalModel: JapaneseLocalAsrModel.haas,
+          fallbackLocalModel: JapaneseLocalAsrModel.haasV15,
         ),
         isNull,
       );
@@ -145,6 +145,15 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('uses a distinct cache variant for Kanaria', () {
+      final runtime = resolve(
+        selectedModel: JapaneseLocalAsrModel.kanaria,
+        selectedInstalled: true,
+      );
+      expect(runtime?.localModel, JapaneseLocalAsrModel.kanaria);
+      expect(runtime?.cacheVariant, contains('kanaria-v1.0'));
     });
   });
 
@@ -167,8 +176,8 @@ void main() {
       );
     });
 
-    test('declares the Haas-ja files and resolves the model by id', () {
-      const haas = JapaneseLocalAsrModel.haas;
+    test('declares the Haas-ja v1.5 files and resolves the model by id', () {
+      const haas = JapaneseLocalAsrModel.haasV15;
       expect(
         haas.files.map((file) => file.name).toSet(),
         {
@@ -176,7 +185,6 @@ void main() {
           'decoder.int8.onnx',
           'joiner.int8.onnx',
           'tokens.txt',
-          'bpe.vocab',
         },
       );
       expect(
@@ -184,13 +192,63 @@ void main() {
         haas.expectedBytes,
       );
       expect(haas.family, JapaneseLocalAsrFamily.nemoTransducer);
+      expect(haas.featureDim, 128);
       expect(haas.urlFor('tokens.txt'), endsWith('/tokens.txt'));
+      expect(
+        haas.urlFor('decoder.int8.onnx'),
+        endsWith('/decoder.onnx'),
+      );
+      expect(
+        haas.urlFor('joiner.int8.onnx'),
+        endsWith('/joiner.onnx'),
+      );
       expect(JapaneseLocalAsrModel.byId(haas.id), same(haas));
       expect(
         JapaneseLocalAsrModel.byId('missing'),
         JapaneseLocalAsrModel.moonshine,
       );
     });
+
+    test('declares the Kanaria files and CPU-friendly metadata', () {
+      const kanaria = JapaneseLocalAsrModel.kanaria;
+      expect(
+        kanaria.files.map((file) => file.name).toSet(),
+        {
+          'encoder.q8.onnx',
+          'decoder.onnx',
+          'joiner.onnx',
+          'tokens.txt',
+        },
+      );
+      expect(
+        kanaria.files.fold<int>(0, (sum, file) => sum + file.size),
+        kanaria.expectedBytes,
+      );
+      expect(kanaria.family, JapaneseLocalAsrFamily.transducer);
+      expect(kanaria.featureDim, 80);
+      expect(kanaria.isFast, isTrue);
+      expect(kanaria.urlFor('encoder.q8.onnx'), endsWith('/encoder.q8.onnx'));
+      expect(JapaneseLocalAsrModel.byId(kanaria.id), same(kanaria));
+    });
+
+    test(
+      'keeps the 629 MB Haas-ja v1.0 model as an installed legacy option',
+      () {
+        const legacy = JapaneseLocalAsrModel.haasV1;
+        expect(legacy.isLegacy, isTrue);
+        expect(legacy.expectedBytes, 659406101);
+        expect(
+          legacy.files.map((file) => file.name).toSet(),
+          {
+            'encoder.int8.onnx',
+            'decoder.int8.onnx',
+            'joiner.int8.onnx',
+            'tokens.txt',
+            'bpe.vocab',
+          },
+        );
+      },
+    );
   });
 
   group('local PCM conversion', () {

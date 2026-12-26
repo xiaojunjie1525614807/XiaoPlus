@@ -109,7 +109,7 @@ class JapaneseAsrService {
       }
       if (!await localModel.isInstalled()) {
         throw JapaneseAsrException(
-          '本地 ${localModel.displayName} 模型尚未下载，请先在设置中下载模型',
+          '本地 ${localModel.shortName} 模型尚未下载，请先在设置中下载模型',
         );
       }
     }
@@ -170,7 +170,7 @@ class JapaneseAsrService {
       onProgress(0, segments.length);
       onStatus('正在识别日语语音…');
       if (engine == JapaneseAsrEngine.local) {
-        onStatus('正在加载本地 ${localModel!.displayName} 模型…');
+        onStatus('正在加载本地 ${localModel!.shortName} 模型…');
         final localSession = await JapaneseLocalAsrSession.open(localModel);
         try {
           return await _transcribeLocally(

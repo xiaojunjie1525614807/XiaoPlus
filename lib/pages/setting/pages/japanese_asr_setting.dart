@@ -263,7 +263,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
           _localModelId = model.id;
         }
       });
-      SmartDialog.showToast('${model.displayName} 已下载，已设为当前本地模型；请点击保存');
+      SmartDialog.showToast('${model.shortName} 已下载，已设为当前本地模型；请点击保存');
     } on JapaneseLocalAsrCancelled {
       if (mounted) SmartDialog.showToast('已取消下载');
     } catch (e) {
@@ -288,7 +288,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
     if (_downloadingModelId != null) return;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: Text('删除 ${model.displayName}'),
+      title: Text('删除 ${model.shortName}'),
       content: Text(
         '删除后将无法使用该本地模型；重新下载需要约 '
         '${_formatSize(model.expectedBytes)} 流量。\n\n'
@@ -312,7 +312,7 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
           }
         }
       });
-      SmartDialog.showToast('已删除 ${model.displayName}');
+      SmartDialog.showToast('已删除 ${model.shortName}');
     } catch (e) {
       if (mounted) SmartDialog.showToast(e.toString());
     }
@@ -475,6 +475,9 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final hasLegacyHaas =
+        _installedModelIds.contains(JapaneseLocalAsrModel.haasV1.id) ||
+        _localModelId == JapaneseLocalAsrModel.haasV1.id;
     return SimpleScaffold(
       appBar: AppBar(
         title: const Text('日语学习 AI 识别'),
@@ -561,7 +564,8 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         const SizedBox(height: 6),
                         Text(
                           '自动模式优先使用已安装的模型；本地离线模式只使用选中的模型。'
-                          'Haas-ja 更准确，但下载量、识别耗时和内存占用都大很多。',
+                          'Moonshine 最轻，Kanaria 快速且更准，'
+                          'Haas-ja v1.5 精度最高，但更大、更慢、更占内存。',
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -582,17 +586,33 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                               ),
                               const SizedBox(height: 10),
                               _buildLocalModelCard(
-                                JapaneseLocalAsrModel.haas,
+                                JapaneseLocalAsrModel.kanaria,
                                 scheme,
                                 textTheme,
                               ),
+                              const SizedBox(height: 10),
+                              _buildLocalModelCard(
+                                JapaneseLocalAsrModel.haasV15,
+                                scheme,
+                                textTheme,
+                              ),
+                              if (hasLegacyHaas) ...[
+                                const SizedBox(height: 10),
+                                _buildLocalModelCard(
+                                  JapaneseLocalAsrModel.haasV1,
+                                  scheme,
+                                  textTheme,
+                                ),
+                              ],
                             ],
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '下载中断后，已完成的文件会保留。Haas-ja 约 629 MB，'
-                          '建议连接 Wi-Fi 并保持此页面打开。',
+                          '下载中断后，已完成的文件会保留。Kanaria 约 274 MB，'
+                          'Haas-ja v1.5 约 866 MB，建议连接 Wi-Fi 并保持此页面打开。'
+                          'Haas-ja v1.5 使用社区 ONNX 转换版。'
+                          '${hasLegacyHaas ? '旧版 Haas-ja v1.0 已不再推荐，可删除释放空间。' : ''}',
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -809,8 +829,9 @@ class _JapaneseAsrSettingPageState extends State<JapaneseAsrSettingPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '• 本地离线：使用手机上的 Moonshine（快速）或 Haas-ja（高精度）模型，不上传音频；'
-                          'Haas-ja 更准但更大更慢，首次加载模型会慢一些。\n'
+                          '• 本地离线：使用手机上的 Moonshine（最轻）、Kanaria（快速）'
+                          '或 Haas-ja v1.5（高精度）模型，不上传音频；'
+                          'Haas-ja v1.5 更准但更大更慢，首次加载模型会慢一些。\n'
                           '• 云端：只提取音频并发送到阿里云百炼，不发送 B 站 Cookie；'
                           '按音频时长计费（Qwen3-ASR-Flash 目前约 ¥0.00022/秒，以控制台为准）。\n'
                           '• 翻译：有中文字幕时直接使用字幕，不调用 DeepSeek；'

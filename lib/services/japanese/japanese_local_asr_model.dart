@@ -11,14 +11,18 @@ class JapaneseLocalAsrModelFile {
     required this.name,
     required this.sha256,
     required this.size,
+    this.sourceName,
   });
 
   final String name;
   final String sha256;
   final int size;
+
+  /// Name in the upstream repository when it differs from [name].
+  final String? sourceName;
 }
 
-enum JapaneseLocalAsrFamily { moonshine, nemoTransducer }
+enum JapaneseLocalAsrFamily { moonshine, nemoTransducer, transducer }
 
 /// Describes and downloads one on-device Japanese ASR model.
 ///
@@ -37,10 +41,14 @@ class JapaneseLocalAsrModel {
     required this.expectedBytes,
     required this.downloadBaseUrls,
     required this.isFast,
+    this.featureDim = 80,
+    this.isLegacy = false,
   });
 
   static const String moonshineId = 'moonshine-base-ja-quantized-2026-02-27';
-  static const String haasId = 'sherpa-onnx-nemo-haas-ja-v1.0-int8';
+  static const String haasV1Id = 'sherpa-onnx-nemo-haas-ja-v1.0-int8';
+  static const String haasV15Id = 'sherpa-onnx-nemo-haas-ja-v1.5-int8';
+  static const String kanariaId = 'parakeet-kanaria-v1.0-q8';
 
   static const JapaneseLocalAsrModel moonshine = JapaneseLocalAsrModel(
     id: moonshineId,
@@ -82,14 +90,112 @@ class JapaneseLocalAsrModel {
     isFast: true,
   );
 
+  /// Parakeet Inc.'s compact, CPU-friendly Japanese RNN-T model
+  /// (Apache-2.0), exported to ONNX for sherpa-onnx.
+  static const JapaneseLocalAsrModel kanaria = JapaneseLocalAsrModel(
+    id: kanariaId,
+    displayName: 'Kanaria',
+    shortName: 'Kanaria',
+    version: 'v1.0',
+    summary: '日语专用快速 · 约 274 MB',
+    modelCardUrl: 'https://huggingface.co/Parakeet-Inc/kanaria',
+    family: JapaneseLocalAsrFamily.transducer,
+    files: [
+      JapaneseLocalAsrModelFile(
+        name: 'encoder.q8.onnx',
+        sha256:
+            '462b7554baad4a64ec9272cfe5126904c296c5be7e6ca6ada9aa4709d33af115',
+        size: 264416316,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'decoder.onnx',
+        sha256:
+            'c707b1ec5a984187731492ffe7fdcf71d07c3100d00994df95407dd0814b456b',
+        size: 11796276,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'joiner.onnx',
+        sha256:
+            'd5adbd7cc44de800307c89b55dfc3f6aa7888b071c553e367618c563d5f9071e',
+        size: 10748942,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'tokens.txt',
+        sha256:
+            '591d1ef10411dda0bda1d01c3d7f17d3e6b9bdf4127b617186fae724fd1ba254',
+        size: 45861,
+      ),
+    ],
+    expectedBytes: 287007395,
+    downloadBaseUrls: [
+      'https://huggingface.co/Parakeet-Inc/kanaria/resolve/main/onnx/v1_0/',
+      'https://hf-mirror.com/Parakeet-Inc/kanaria/resolve/main/onnx/v1_0/',
+    ],
+    isFast: true,
+  );
+
+  /// Third Intelligence's Haas-ja v1.5 (Apache-2.0), using the community
+  /// sherpa-onnx conversion. It uses a 128-bin mel frontend.
+  static const JapaneseLocalAsrModel haasV15 = JapaneseLocalAsrModel(
+    id: haasV15Id,
+    displayName: 'Haas-ja',
+    shortName: 'Haas v1.5',
+    version: 'v1.5 社区版',
+    summary: '日语专用高精度 · 约 866 MB',
+    modelCardUrl:
+        'https://huggingface.co/sakurasui/'
+        'Haas-ja-v1.5-sherpa-onnx-int8',
+    family: JapaneseLocalAsrFamily.nemoTransducer,
+    files: [
+      JapaneseLocalAsrModelFile(
+        name: 'encoder.int8.onnx',
+        sha256:
+            '11a61a5faa17362deddd874aeb1c14a5500ef6674d2d195c27f3d8100e420269',
+        size: 879748302,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'decoder.int8.onnx',
+        sourceName: 'decoder.onnx',
+        sha256:
+            'b0a2ea6c122a44ba4ebaf8eda5f166c7de3598dc81668df8f232c198fa85d717',
+        size: 15793936,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'joiner.int8.onnx',
+        sourceName: 'joiner.onnx',
+        sha256:
+            '2ca1343a85c5d4873fc20ce92f3a6bdfcf881ff2474916a2109f3267b532183b',
+        size: 12158641,
+      ),
+      JapaneseLocalAsrModelFile(
+        name: 'tokens.txt',
+        sha256:
+            'ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84',
+        size: 28704,
+      ),
+    ],
+    expectedBytes: 907729583,
+    downloadBaseUrls: [
+      'https://huggingface.co/sakurasui/'
+          'Haas-ja-v1.5-sherpa-onnx-int8/resolve/main/',
+      'https://hf-mirror.com/sakurasui/'
+          'Haas-ja-v1.5-sherpa-onnx-int8/resolve/main/',
+    ],
+    isFast: false,
+    featureDim: 128,
+  );
+
   /// Third Intelligence's Japanese-specific Parakeet-TDT model (Apache-2.0),
   /// exported to ONNX by sherpa-onnx.
-  static const JapaneseLocalAsrModel haas = JapaneseLocalAsrModel(
-    id: haasId,
+  ///
+  /// Kept for users who already downloaded it. New installations should use
+  /// [haasV15].
+  static const JapaneseLocalAsrModel haasV1 = JapaneseLocalAsrModel(
+    id: haasV1Id,
     displayName: 'Haas-ja',
-    shortName: 'Haas-ja',
+    shortName: 'Haas v1.0',
     version: 'v1.0',
-    summary: '日语专用高精度 · 约 629 MB · 识别较慢',
+    summary: '旧版 · 约 629 MB',
     modelCardUrl:
         'https://huggingface.co/csukuangfj/'
         'sherpa-onnx-nemo-haas-ja-v1.0-int8',
@@ -134,9 +240,15 @@ class JapaneseLocalAsrModel {
           'sherpa-onnx-nemo-haas-ja-v1.0-int8/resolve/main/',
     ],
     isFast: false,
+    isLegacy: true,
   );
 
-  static const List<JapaneseLocalAsrModel> values = [moonshine, haas];
+  static const List<JapaneseLocalAsrModel> values = [
+    moonshine,
+    kanaria,
+    haasV15,
+    haasV1,
+  ];
   static const String defaultId = moonshineId;
 
   final String id;
@@ -150,6 +262,8 @@ class JapaneseLocalAsrModel {
   final int expectedBytes;
   final List<String> downloadBaseUrls;
   final bool isFast;
+  final int featureDim;
+  final bool isLegacy;
 
   static JapaneseLocalAsrModel byId(String? id) {
     for (final model in values) {
@@ -167,8 +281,15 @@ class JapaneseLocalAsrModel {
 
   String filePath(String name) => path.join(directoryPath, name);
 
-  String urlFor(String name, {int baseIndex = 0}) =>
-      '${downloadBaseUrls[baseIndex]}$name';
+  String urlFor(String name, {int baseIndex = 0}) {
+    for (final modelFile in files) {
+      if (modelFile.name == name) {
+        return '${downloadBaseUrls[baseIndex]}'
+            '${modelFile.sourceName ?? modelFile.name}';
+      }
+    }
+    return '${downloadBaseUrls[baseIndex]}$name';
+  }
 
   Future<bool> isInstalled() async {
     for (final modelFile in files) {

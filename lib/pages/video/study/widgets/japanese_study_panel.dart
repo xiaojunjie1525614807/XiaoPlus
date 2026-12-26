@@ -179,7 +179,7 @@ class _StudyLoading extends StatelessWidget {
                   JapaneseAsrEngine.local =>
                     localModel == null
                         ? '音频在本机离线识别，字幕分析在本机完成'
-                        : '使用本地 ${localModel.displayName} 识别，字幕分析在本机完成',
+                        : '使用本地 ${localModel.shortName} 识别，字幕分析在本机完成',
                   JapaneseAsrEngine.cloud => '音频由阿里云百炼识别，字幕分析在本机完成',
                   _ => '字幕分析在设备本地完成',
                 },
