@@ -24,7 +24,6 @@ import 'package:PiliPlus/models_new/video/video_tag/data.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/danmaku/view.dart';
 import 'package:PiliPlus/pages/episode_panel/view.dart';
-import 'package:PiliPlus/pages/setting/pages/japanese_study_cache_page.dart';
 import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
@@ -158,12 +157,18 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   final videoReplyPanelKey = GlobalKey(debugLabel: 'videoReplyPanelKey');
   final videoRelatedKey = GlobalKey(debugLabel: 'videoRelatedKey');
   final videoIntroKey = GlobalKey(debugLabel: 'videoIntroKey');
+  late final Worker _studyTabWorker;
 
   @override
   void initState() {
     super.initState();
 
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
+    _studyTabWorker = ever(videoDetailController.japaneseStudy.starting, (
+      starting,
+    ) {
+      if (starting) _selectStudyTab();
+    });
 
     introController = _initIntroCtr();
 
@@ -410,6 +415,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    _studyTabWorker.dispose();
     _clearOverlay();
 
     plPlayerController
@@ -617,28 +623,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             _headerSliverBuilder(isPipMode, isFullScreen),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: Obx(
-            () => videoDetailController.japaneseStudy.enabled.value
-                ? JapaneseStudyPanel(
-                    controller: videoDetailController.japaneseStudy,
-                  )
-                : Column(
-                    children: [
-                      buildTabBar(onTap: videoDetailController.animToTop),
-                      Expanded(
-                        child: tabBarView(
-                          hitTestBehavior: .translucent,
-                          controller: videoDetailController.tabCtr,
-                          children: [
-                            videoIntro(needCtr: false),
-                            if (videoDetailController.showReply)
-                              videoReplyPanel(isNested: true),
-                            if (_shouldShowSeasonPanel) seasonPanel,
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+          body: Column(
+            children: [
+              buildTabBar(onTap: videoDetailController.animToTop),
+              Expanded(
+                child: tabBarView(
+                  hitTestBehavior: .translucent,
+                  controller: videoDetailController.tabCtr,
+                  children: [
+                    videoIntro(needCtr: false),
+                    if (videoDetailController.showReply)
+                      videoReplyPanel(isNested: true),
+                    JapaneseStudyTab(
+                      controller: videoDetailController.japaneseStudy,
+                    ),
+                    if (_shouldShowSeasonPanel) seasonPanel,
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1319,42 +1322,36 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         player: videoPlayer(),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: Obx(
-            () => videoDetailController.japaneseStudy.enabled.value
-                ? JapaneseStudyPanel(
-                    controller: videoDetailController.japaneseStudy,
-                  )
-                : ScaffoldLayout(
-                    appBar: buildTabBar(
-                      introText: '相关视频',
-                      showIntro: videoDetailController.isFileSource
-                          ? true
-                          : showIntro,
-                    ),
-                    body: tabBarView(
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        if (videoDetailController.isFileSource)
-                          localIntroPanel()
-                        else if (showIntro)
-                          KeepAliveWrapper(
-                            child: CustomScrollView(
-                              key: const PageStorageKey(CommonIntroController),
-                              controller:
-                                  videoDetailController.effectiveIntroScrollCtr,
-                              slivers: [
-                                RelatedVideoPanel(
-                                  key: videoRelatedKey,
-                                  heroTag: heroTag,
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (videoDetailController.showReply) videoReplyPanel(),
-                        if (_shouldShowSeasonPanel) seasonPanel,
+          body: ScaffoldLayout(
+            appBar: buildTabBar(
+              introText: '相关视频',
+              showIntro: videoDetailController.isFileSource ? true : showIntro,
+            ),
+            body: tabBarView(
+              controller: videoDetailController.tabCtr,
+              children: [
+                if (videoDetailController.isFileSource)
+                  localIntroPanel()
+                else if (showIntro)
+                  KeepAliveWrapper(
+                    child: CustomScrollView(
+                      key: const PageStorageKey(CommonIntroController),
+                      controller: videoDetailController.effectiveIntroScrollCtr,
+                      slivers: [
+                        RelatedVideoPanel(
+                          key: videoRelatedKey,
+                          heroTag: heroTag,
+                        ),
                       ],
                     ),
                   ),
+                if (videoDetailController.showReply) videoReplyPanel(),
+                JapaneseStudyTab(
+                  controller: videoDetailController.japaneseStudy,
+                ),
+                if (_shouldShowSeasonPanel) seasonPanel,
+              ],
+            ),
           ),
         ),
         padding: padding,
@@ -1410,6 +1407,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (showIntro)
         videoDetailController.isFileSource ? '离线视频' : introText ?? '简介',
       if (videoDetailController.showReply) '评论',
+      '学习',
       if (_shouldShowSeasonPanel) '播放列表',
     ];
     if (videoDetailController.tabCtr.length != tabs.length) {
@@ -1437,6 +1435,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
             const TextStyle(fontSize: 13),
         onTap: (value) {
+          if (tabs[value] == '学习') {
+            final study = videoDetailController.japaneseStudy;
+            if (!study.enabled.value && !study.starting.value) {
+              unawaited(study.start());
+            }
+          }
           void animToTop() {
             if (onTap != null) {
               onTap();
@@ -1509,22 +1513,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 style: const ButtonStyle(
                   padding: WidgetStatePropertyAll(.zero),
                 ),
-                onPressed: () => Get.to(() => const JapaneseStudyCachePage()),
-                child: Text(
-                  'AI记录',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 32,
-              child: TextButton(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(.zero),
-                ),
                 onPressed: videoDetailController.showShootDanmakuSheet,
                 child: Text(
                   '发弹幕',
@@ -1570,6 +1558,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       ),
     );
+  }
+
+  void _selectStudyTab() {
+    final ctrl = videoDetailController;
+    final showIntro =
+        isPortrait ||
+        ctrl.isFileSource ||
+        (ctrl.isUgc && ctrl.showRelatedVideo);
+    final index = (showIntro ? 1 : 0) + (ctrl.showReply ? 1 : 0);
+    final tabCtr = ctrl.tabCtr;
+    if (index >= 0 && index < tabCtr.length && tabCtr.index != index) {
+      tabCtr.animateTo(index);
+    }
   }
 
   Widget _buildManualPlay() {

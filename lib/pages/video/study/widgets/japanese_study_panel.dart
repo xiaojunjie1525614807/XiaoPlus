@@ -1,5 +1,4 @@
 import 'package:PiliPlus/models/video/study/japanese_study.dart';
-import 'package:PiliPlus/pages/setting/pages/japanese_study_cache_page.dart';
 import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
@@ -7,8 +6,75 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
-/// Main panel that replaces the introduction/comment area while study mode is
-/// active on the video page.
+/// Body of the “学习” tab on the video page.
+///
+/// The tab is always visible so study mode no longer replaces the whole
+/// introduction/comment area. Tapping the tab starts study mode; the panel
+/// itself takes over once analysis has loaded.
+class JapaneseStudyTab extends StatelessWidget {
+  const JapaneseStudyTab({super.key, required this.controller});
+
+  final JapaneseStudyController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      if (controller.enabled.value) {
+        return JapaneseStudyPanel(controller: controller);
+      }
+      final starting = controller.starting.value;
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
+      return ColoredBox(
+        color: scheme.surface,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: .min,
+              children: [
+                Icon(Icons.translate, size: 42, color: scheme.primary),
+                const SizedBox(height: 14),
+                Text(
+                  '日语学习',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  starting
+                      ? '正在准备日语学习…'
+                      : '按语法句显示原文、翻译和语法讲解。\n'
+                            '有日语字幕时直接使用；没有时会先进行 AI 语音识别。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                if (starting)
+                  const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: controller.start,
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(controller.actionLabel),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+/// Main panel shown inside the study tab while study mode is active.
 class JapaneseStudyPanel extends StatelessWidget {
   const JapaneseStudyPanel({super.key, required this.controller});
 
@@ -107,16 +173,6 @@ class _StudyHeader extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(fontSize: 12),
-                ),
-                onPressed: () => Get.to(() => const JapaneseStudyCachePage()),
-                child: const Text('AI记录'),
               ),
               IconButton(
                 tooltip: '退出日语学习',

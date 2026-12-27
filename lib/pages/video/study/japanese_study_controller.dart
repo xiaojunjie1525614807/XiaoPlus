@@ -31,6 +31,7 @@ class JapaneseStudyController extends GetxController {
   final VideoDetailController _video;
 
   final RxBool enabled = false.obs;
+  final RxBool starting = false.obs;
   final RxBool loading = false.obs;
   final RxnString error = RxnString();
   final RxnString status = RxnString();
@@ -67,7 +68,6 @@ class JapaneseStudyController extends GetxController {
   JapaneseAsrRuntime? _preparedRuntime;
   JapaneseAsrConfig? _preparedAsrConfig;
   String? _preparedAsrCacheKey;
-  bool _starting = false;
   int _runId = 0;
 
   String get actionLabel {
@@ -79,12 +79,12 @@ class JapaneseStudyController extends GetxController {
   }
 
   Future<void> start() async {
-    if (enabled.value || _starting) return;
+    if (enabled.value || starting.value) return;
     if (!JapaneseMorphAnalyzer.instance.isSupported) {
       SmartDialog.showToast('当前平台暂不支持日语学习模式');
       return;
     }
-    _starting = true;
+    starting.value = true;
     try {
       final subtitles = _video.subtitles;
       Subtitle? jp;
@@ -116,7 +116,7 @@ class JapaneseStudyController extends GetxController {
     } catch (e) {
       if (!isClosed) SmartDialog.showToast(_describeError(e));
     } finally {
-      _starting = false;
+      starting.value = false;
     }
     if (enabled.value) {
       await _load();
