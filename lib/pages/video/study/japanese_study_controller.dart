@@ -474,6 +474,7 @@ class JapaneseStudyController extends GetxController {
               key: cacheKey,
               model: config.model,
               segments: result,
+              videoKey: _asrBaseCacheKey,
             );
           }
         } catch (_) {
@@ -546,6 +547,7 @@ class JapaneseStudyController extends GetxController {
           model: config.model,
           itemCount: sourceCues.length,
           groups: groups,
+          videoKey: _asrBaseCacheKey,
         );
       } catch (_) {
         // A cache write failure must not discard successful grouping.
@@ -637,6 +639,7 @@ class JapaneseStudyController extends GetxController {
           model: config.model,
           grammar: config.grammarEnabled,
           analysis: analysis,
+          videoKey: _asrBaseCacheKey,
         );
       } catch (_) {
         // A cache write failure must not discard a successful translation.

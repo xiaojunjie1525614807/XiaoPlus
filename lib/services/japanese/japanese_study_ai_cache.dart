@@ -78,6 +78,7 @@ abstract final class JapaneseStudyAiCache {
     required String model,
     required bool grammar,
     required JapaneseDeepSeekAnalysis analysis,
+    String? videoKey,
   }) async {
     final file = File(_filePath(key));
     await file.parent.create(recursive: true);
@@ -99,9 +100,40 @@ abstract final class JapaneseStudyAiCache {
       'promptVersion': JapaneseDeepSeekConfig.promptVersion,
       'model': model,
       'grammar': grammar,
+      if (videoKey != null && videoKey.trim().isNotEmpty)
+        'videoKey': videoKey.trim(),
       'items': items,
     };
     await file.writeAsString(jsonEncode(payload), flush: true);
+  }
+
+  static Future<bool> deleteByKey(String key) async {
+    final file = File(_filePath(key));
+    if (!file.existsSync()) return false;
+    await file.delete();
+    return true;
+  }
+
+  /// Deletes analyses tagged with one video. Caches saved before video tags
+  /// were added are removed by the cache cleaner using their derived keys.
+  static Future<int> deleteForVideo(String videoKey) async {
+    final normalized = videoKey.trim();
+    if (normalized.isEmpty) return 0;
+    final directory = Directory(path.join(appSupportDirPath, _folder));
+    if (!directory.existsSync()) return 0;
+    var count = 0;
+    for (final entity in directory.listSync()) {
+      if (entity is! File || !entity.path.endsWith('.json')) continue;
+      try {
+        final decoded = jsonDecode(entity.readAsStringSync());
+        if (decoded is! Map || decoded['videoKey'] != normalized) continue;
+        await entity.delete();
+        count++;
+      } catch (_) {
+        // Ignore a damaged or locked cache file and keep clearing the rest.
+      }
+    }
+    return count;
   }
 
   static Future<int> clearAll() async {

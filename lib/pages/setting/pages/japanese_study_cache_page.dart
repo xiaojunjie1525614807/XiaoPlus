@@ -3,7 +3,9 @@ import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_cache_cleaner.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_cache_inspector.dart';
+import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,7 @@ class JapaneseStudyCachePage extends StatefulWidget {
 class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
   late Future<JapaneseStudyCacheInspection> _inspection;
   final Map<String, Future<String?>> _titleFutures = {};
+  String? _clearingVideoKey;
 
   @override
   void initState() {
@@ -92,6 +95,60 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
       if (navigation != null) await navigation;
     } catch (e) {
       SmartDialog.showToast('打开视频失败：$e');
+    }
+  }
+
+  Future<void> _clearVideo(JapaneseStudyVideoRecord video) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: const Text('清除这个视频的缓存'),
+          content: Text(
+            '将删除“${video.preview}”的全部 AI 识别结果，以及已保存的语法分句、'
+            '翻译和语法讲解缓存。\n\n'
+            '已下载的语音模型和 DeepSeek 设置不会受影响。下次打开这个视频会重新识别，'
+            '可能需要等待，云端识别还可能产生费用。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: scheme.error),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('清除'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _clearingVideoKey = video.videoKey);
+    try {
+      String? model;
+      try {
+        model = (await JapaneseDeepSeekSettings.load()).model;
+      } catch (_) {
+        // ASR and tagged DeepSeek caches can still be cleared without settings.
+      }
+      await JapaneseStudyCacheCleaner.clearVideo(
+        video: video,
+        deepSeekModel: model,
+      );
+      if (!mounted) return;
+      SmartDialog.showToast('已清除这个视频的缓存');
+      setState(() {
+        _clearingVideoKey = null;
+        _inspection = JapaneseStudyCacheInspector.inspect();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _clearingVideoKey = null);
+      SmartDialog.showToast('清除缓存失败：$e');
     }
   }
 
@@ -173,9 +230,10 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                             ? '按当前 DeepSeek 设置与分句规则（${inspection.deepSeekModel}，'
                                   '语法${inspection.grammarEnabled ? '开' : '关'}）判断。'
                                   '同一视频切换识别模型后会分开显示；分句规则变化后旧分析会显示未分析，'
-                                  '重新打开视频即可更新。点击条目可打开视频。'
+                                  '重新打开视频即可更新。点击条目可打开视频，卡片内可单独清除这个视频的缓存。'
                             : 'DeepSeek 未配置或未开启自动翻译，当前只显示 AI 识别缓存。'
-                                  '配置后可按当前设置查看分析状态。点击条目可打开视频。',
+                                  '配置后可按当前设置查看分析状态。点击条目可打开视频，'
+                                  '卡片内可单独清除这个视频的缓存。',
                         style: textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                           height: 1.45,
@@ -191,7 +249,9 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                   child: _VideoRecordCard(
                     video: video,
                     titleFuture: _titleFor(video),
+                    clearing: _clearingVideoKey == video.videoKey,
                     onTap: () => _openVideo(video),
+                    onClear: () => _clearVideo(video),
                   ),
                 );
               },
@@ -207,12 +267,16 @@ class _VideoRecordCard extends StatelessWidget {
   const _VideoRecordCard({
     required this.video,
     required this.titleFuture,
+    required this.clearing,
     required this.onTap,
+    required this.onClear,
   });
 
   final JapaneseStudyVideoRecord video;
   final Future<String?> titleFuture;
+  final bool clearing;
   final VoidCallback onTap;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -279,11 +343,33 @@ class _VideoRecordCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                '最近识别：${_formatTime(video.updatedAt)}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '最近识别：${_formatTime(video.updatedAt)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: clearing ? null : onClear,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 30),
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                    icon: clearing
+                        ? const SizedBox.square(
+                            dimension: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.delete_outline, size: 16),
+                    label: Text(clearing ? '清除中…' : '清除缓存'),
+                  ),
+                ],
               ),
             ],
           ),

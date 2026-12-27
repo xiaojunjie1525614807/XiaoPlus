@@ -12,8 +12,11 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_cache_cleaner.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_cache_inspector.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -41,6 +44,15 @@ Future<HttpServer> _startDeepSeekServer(String content) async {
 }
 
 void main() {
+  late Directory cacheDir;
+  setUpAll(() async {
+    cacheDir = await Directory.systemTemp.createTemp('xiaoplus_asr_cache_');
+    appSupportDirPath = cacheDir.path;
+  });
+  tearDownAll(() async {
+    if (cacheDir.existsSync()) await cacheDir.delete(recursive: true);
+  });
+
   group('ASR engine resolution', () {
     JapaneseAsrConfig config({
       JapaneseAsrEngine engine = JapaneseAsrEngine.auto,
@@ -794,13 +806,6 @@ void main() {
 
   group('cache storage', () {
     test('round-trips cues and clears the cache directory', () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'xiaoplus_asr_cache_',
-      );
-      addTearDown(() async {
-        if (temp.existsSync()) await temp.delete(recursive: true);
-      });
-      appSupportDirPath = temp.path;
       const cues = [
         JapaneseSubtitleCue(
           start: Duration(milliseconds: 100),
@@ -944,6 +949,232 @@ void main() {
         [0],
       ]);
       expect(await JapaneseStudyGroupingCache.clearAll(), 1);
+    });
+  });
+
+  group('per-video cache clearing', () {
+    test('clears ASR and DeepSeek caches for one video only', () async {
+      const targetKey = 'BV1target_1';
+      const otherKey = 'BV1other_2';
+      const model = 'deepseek-chat';
+      const cues = [
+        JapaneseSubtitleCue(
+          start: Duration.zero,
+          end: Duration(seconds: 2),
+          text: '今日は晴れです',
+        ),
+      ];
+      const otherCues = [
+        JapaneseSubtitleCue(
+          start: Duration.zero,
+          end: Duration(seconds: 2),
+          text: '明日は雨です',
+        ),
+      ];
+
+      await JapaneseAsrCache.save(
+        key: targetKey,
+        cues: cues,
+        model: 'local-moonshine',
+      );
+      await JapaneseAsrCache.save(
+        key: '${targetKey}_local-kanaria',
+        cues: cues,
+        model: 'local-kanaria',
+      );
+      await JapaneseAsrCache.save(
+        key: otherKey,
+        cues: otherCues,
+        model: 'local-moonshine',
+      );
+
+      // Current chain without video tags, like caches written before this
+      // feature was released.
+      final split = JapaneseStudyTimeline.splitCues(cues);
+      final segmentationKey = JapaneseStudySegmentationCache.cacheKey(
+        cues: split,
+        model: model,
+      );
+      const segments = {
+        0: ['今日は', '晴れです'],
+      };
+      await JapaneseStudySegmentationCache.save(
+        key: segmentationKey,
+        model: model,
+        segments: segments,
+      );
+      final expanded = JapaneseStudyTimeline.applySegments(split, segments);
+      final groupingKey = JapaneseStudyGroupingCache.cacheKey(
+        cues: expanded,
+        model: model,
+      );
+      const groups = [
+        [0, 1],
+      ];
+      await JapaneseStudyGroupingCache.save(
+        key: groupingKey,
+        model: model,
+        itemCount: expanded.length,
+        groups: groups,
+      );
+      final analysisKey = JapaneseStudyAiCache.cacheKey(
+        cues: JapaneseStudyTimeline.applySentenceGroups(expanded, groups),
+        model: model,
+        grammar: true,
+      );
+      await JapaneseStudyAiCache.save(
+        key: analysisKey,
+        model: model,
+        grammar: true,
+        analysis: const JapaneseDeepSeekAnalysis(
+          translations: {0: '今天天气晴朗'},
+          grammarNotes: {0: 'です表示礼貌体'},
+        ),
+      );
+
+      // Another video's chain must survive.
+      final otherSplit = JapaneseStudyTimeline.splitCues(otherCues);
+      final otherSegmentationKey = JapaneseStudySegmentationCache.cacheKey(
+        cues: otherSplit,
+        model: model,
+      );
+      const otherSegments = {
+        0: ['明日は', '雨です'],
+      };
+      await JapaneseStudySegmentationCache.save(
+        key: otherSegmentationKey,
+        model: model,
+        segments: otherSegments,
+      );
+      final otherExpanded = JapaneseStudyTimeline.applySegments(
+        otherSplit,
+        otherSegments,
+      );
+      final otherGroupingKey = JapaneseStudyGroupingCache.cacheKey(
+        cues: otherExpanded,
+        model: model,
+      );
+      const otherGroups = [
+        [0, 1],
+      ];
+      await JapaneseStudyGroupingCache.save(
+        key: otherGroupingKey,
+        model: model,
+        itemCount: otherExpanded.length,
+        groups: otherGroups,
+      );
+      final otherAnalysisKey = JapaneseStudyAiCache.cacheKey(
+        cues: JapaneseStudyTimeline.applySentenceGroups(
+          otherExpanded,
+          otherGroups,
+        ),
+        model: model,
+        grammar: true,
+      );
+      await JapaneseStudyAiCache.save(
+        key: otherAnalysisKey,
+        model: model,
+        grammar: true,
+        analysis: const JapaneseDeepSeekAnalysis(
+          translations: {0: '明天会下雨'},
+          grammarNotes: {},
+        ),
+      );
+
+      // New caches are tagged with the video so other models/settings can be
+      // removed too, even though their current keys cannot be rebuilt.
+      const otherModel = 'deepseek-reasoner';
+      final taggedSegmentationKey = JapaneseStudySegmentationCache.cacheKey(
+        cues: split,
+        model: otherModel,
+      );
+      await JapaneseStudySegmentationCache.save(
+        key: taggedSegmentationKey,
+        model: otherModel,
+        segments: const {
+          0: ['今日は晴れです'],
+        },
+        videoKey: targetKey,
+      );
+      final taggedGroupingKey = JapaneseStudyGroupingCache.cacheKey(
+        cues: split,
+        model: otherModel,
+      );
+      await JapaneseStudyGroupingCache.save(
+        key: taggedGroupingKey,
+        model: otherModel,
+        itemCount: split.length,
+        groups: const [
+          [0],
+        ],
+        videoKey: targetKey,
+      );
+      final taggedAnalysisKey = JapaneseStudyAiCache.cacheKey(
+        cues: split,
+        model: otherModel,
+        grammar: true,
+      );
+      await JapaneseStudyAiCache.save(
+        key: taggedAnalysisKey,
+        model: otherModel,
+        grammar: true,
+        analysis: const JapaneseDeepSeekAnalysis(
+          translations: {0: '今天天气晴朗'},
+          grammarNotes: {},
+        ),
+        videoKey: targetKey,
+      );
+
+      final entries = (await JapaneseAsrCache.scan())
+          .where((entry) => entry.baseKey == targetKey)
+          .toList();
+      expect(entries, hasLength(2));
+      final record = JapaneseStudyVideoRecord(
+        videoKey: targetKey,
+        models: [
+          for (final entry in entries)
+            JapaneseStudyAsrRecord(
+              entry: entry,
+              modelLabel: '测试模型',
+              analyzed: true,
+            ),
+        ],
+      );
+
+      final removed = await JapaneseStudyCacheCleaner.clearVideo(
+        video: record,
+        deepSeekModel: model,
+      );
+      expect(removed, greaterThan(0));
+
+      expect(await JapaneseAsrCache.load(targetKey), isNull);
+      expect(await JapaneseAsrCache.load('${targetKey}_local-kanaria'), isNull);
+      expect(await JapaneseAsrCache.load(otherKey), isNotNull);
+      expect(
+        await JapaneseStudySegmentationCache.load(segmentationKey),
+        isNull,
+      );
+      expect(await JapaneseStudyGroupingCache.load(groupingKey), isNull);
+      expect(await JapaneseStudyAiCache.load(analysisKey), isNull);
+      expect(
+        await JapaneseStudySegmentationCache.load(taggedSegmentationKey),
+        isNull,
+      );
+      expect(
+        await JapaneseStudyGroupingCache.load(taggedGroupingKey),
+        isNull,
+      );
+      expect(await JapaneseStudyAiCache.load(taggedAnalysisKey), isNull);
+
+      expect(
+        await JapaneseStudySegmentationCache.load(otherSegmentationKey),
+        isNotNull,
+      );
+      expect(
+        await JapaneseStudyGroupingCache.load(otherGroupingKey),
+        isNotNull,
+      );
+      expect(await JapaneseStudyAiCache.load(otherAnalysisKey), isNotNull);
     });
   });
 }

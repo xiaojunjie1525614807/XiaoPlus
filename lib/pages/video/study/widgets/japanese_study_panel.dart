@@ -1,6 +1,6 @@
+import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
-import 'package:PiliPlus/models/video/study/japanese_study.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';

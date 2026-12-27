@@ -393,6 +393,7 @@ class MainController extends GetxController
             .home => homeController.showRefresh(),
             .dynamics => dynamicController.showRefresh(),
             .mine => null,
+            .records => null,
           },
         );
       } else {

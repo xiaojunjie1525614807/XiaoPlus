@@ -182,6 +182,26 @@ abstract final class JapaneseAsrCache {
     return count;
   }
 
+  /// Deletes every ASR model variant cached for one video (bvid/cid or aid/cid).
+  static Future<int> deleteForVideo(String baseKey) async {
+    final directory = Directory(_directoryPath());
+    if (!directory.existsSync()) return 0;
+    var count = 0;
+    for (final entity in directory.listSync()) {
+      if (entity is! File || !entity.path.endsWith('.json')) continue;
+      try {
+        final key = path.basenameWithoutExtension(entity.path);
+        final (entryBaseKey, _) = _splitKey(key);
+        if (entryBaseKey != baseKey) continue;
+        await entity.delete();
+        count++;
+      } catch (_) {
+        // Ignore a damaged or locked cache file and keep clearing the rest.
+      }
+    }
+    return count;
+  }
+
   static List<JapaneseSubtitleCue> _parseCues(Object? rawCues) {
     if (rawCues is! List) return const [];
     final cues = <JapaneseSubtitleCue>[];
