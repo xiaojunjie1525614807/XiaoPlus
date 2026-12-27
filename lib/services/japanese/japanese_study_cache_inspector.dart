@@ -2,6 +2,7 @@ import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 
@@ -102,12 +103,32 @@ abstract final class JapaneseStudyCacheInspector {
               ) ??
               const <int, List<String>>{};
           final expanded = JapaneseStudyTimeline.applySegments(split, segments);
-          final aiKey = JapaneseStudyAiCache.cacheKey(
-            cues: expanded,
-            model: config.model,
-            grammar: config.grammarEnabled,
-          );
-          analyzed = await JapaneseStudyAiCache.contains(aiKey);
+          var finalCues = expanded;
+          var groupingKnown = true;
+          if (expanded.length > 1) {
+            final groups = await JapaneseStudyGroupingCache.load(
+              JapaneseStudyGroupingCache.cacheKey(
+                cues: expanded,
+                model: config.model,
+              ),
+            );
+            if (groups == null) {
+              groupingKnown = false;
+            } else {
+              finalCues = JapaneseStudyTimeline.applySentenceGroups(
+                expanded,
+                groups,
+              );
+            }
+          }
+          if (groupingKnown) {
+            final aiKey = JapaneseStudyAiCache.cacheKey(
+              cues: finalCues,
+              model: config.model,
+              grammar: config.grammarEnabled,
+            );
+            analyzed = await JapaneseStudyAiCache.contains(aiKey);
+          }
         } catch (_) {
           analyzed = false;
         }

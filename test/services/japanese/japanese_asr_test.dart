@@ -12,6 +12,7 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
@@ -411,6 +412,102 @@ void main() {
         source: source,
       );
       expect(unchanged, isEmpty);
+    });
+  });
+
+  group('DeepSeek grammar sentence grouping', () {
+    JapaneseDeepSeekConfig config(String baseUrl) => JapaneseDeepSeekConfig(
+      baseUrl: baseUrl,
+      model: 'deepseek-chat',
+      apiKey: 'test-key',
+    );
+
+    test('sends every fragment and merges adjacent ids', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      Map<String, dynamic>? requestBody;
+      server.listen((request) async {
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'groups': [
+                        {
+                          'ids': [0, 1],
+                        },
+                        {
+                          'ids': [2, 3],
+                        },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            }),
+          );
+        await request.response.close();
+      });
+
+      final groups = await JapaneseDeepSeekClient(
+        config('http://127.0.0.1:${server.port}'),
+        dio: Dio(),
+      ).group(['今日は', '晴れです', '明日は', '雨です']);
+
+      expect(groups, [
+        [0, 1],
+        [2, 3],
+      ]);
+      expect(requestBody?['model'], 'deepseek-chat');
+      final messages = requestBody?['messages'] as List<dynamic>;
+      final userMessage =
+          (messages.last as Map<String, dynamic>)['content'] as String;
+      final payload = jsonDecode(userMessage) as Map<String, dynamic>;
+      expect(payload['items'], [
+        {'id': 0, 'text': '今日は'},
+        {'id': 1, 'text': '晴れです'},
+        {'id': 2, 'text': '明日は'},
+        {'id': 3, 'text': '雨です'},
+      ]);
+    });
+
+    test('rejects grouping that skips or reorders fragments', () {
+      expect(
+        JapaneseDeepSeekClient.parseGroups({
+          'groups': [
+            [0],
+            [2],
+          ],
+        }, 3),
+        isNull,
+      );
+      expect(
+        JapaneseDeepSeekClient.parseGroups({
+          'groups': [
+            [1, 0],
+          ],
+        }, 2),
+        isNull,
+      );
+      expect(
+        JapaneseDeepSeekClient.parseGroups({
+          'groups': [
+            [0, 1],
+            [2],
+          ],
+        }, 3),
+        [
+          [0, 1],
+          [2],
+        ],
+      );
     });
   });
 
@@ -828,6 +925,25 @@ void main() {
       );
       expect(noSplit?[0], ['テスト']);
       expect(await JapaneseStudySegmentationCache.clearAll(), 1);
+
+      final groupingKey = JapaneseStudyGroupingCache.cacheKey(
+        cues: aiCues,
+        model: 'deepseek-chat',
+      );
+      expect(await JapaneseStudyGroupingCache.load(groupingKey), isNull);
+      await JapaneseStudyGroupingCache.save(
+        key: groupingKey,
+        model: 'deepseek-chat',
+        itemCount: 1,
+        groups: const [
+          [0],
+        ],
+      );
+      final groupingLoaded = await JapaneseStudyGroupingCache.load(groupingKey);
+      expect(groupingLoaded, [
+        [0],
+      ]);
+      expect(await JapaneseStudyGroupingCache.clearAll(), 1);
     });
   });
 }

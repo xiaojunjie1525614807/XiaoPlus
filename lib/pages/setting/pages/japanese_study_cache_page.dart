@@ -170,9 +170,10 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                       const SizedBox(height: 6),
                       Text(
                         inspection.deepSeekReady
-                            ? '按当前 DeepSeek 设置（${inspection.deepSeekModel}，'
+                            ? '按当前 DeepSeek 设置与分句规则（${inspection.deepSeekModel}，'
                                   '语法${inspection.grammarEnabled ? '开' : '关'}）判断。'
-                                  '同一视频切换识别模型后会分开显示。点击条目可打开视频。'
+                                  '同一视频切换识别模型后会分开显示；分句规则变化后旧分析会显示未分析，'
+                                  '重新打开视频即可更新。点击条目可打开视频。'
                             : 'DeepSeek 未配置或未开启自动翻译，当前只显示 AI 识别缓存。'
                                   '配置后可按当前设置查看分析状态。点击条目可打开视频。',
                         style: textTheme.bodySmall?.copyWith(

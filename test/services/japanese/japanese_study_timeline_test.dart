@@ -139,6 +139,42 @@ void main() {
         ['バカだった', '野経よりいい並びだな', 'この目にあらがえない'],
       );
     });
+
+    test('merges consecutive fragments into grammar sentence groups', () {
+      final pieces = [
+        _cue(0, 1000, '今日は'),
+        _cue(1000, 2000, '晴れです。'),
+        _cue(2000, 3000, '明日は'),
+        _cue(3000, 4000, '雨です。'),
+      ];
+      final grouped = JapaneseStudyTimeline.applySentenceGroups(pieces, const [
+        [0, 1],
+        [2, 3],
+      ]);
+      expect(grouped, hasLength(2));
+      expect(grouped[0].text, '今日は晴れです。');
+      expect(grouped[0].start, pieces[0].start);
+      expect(grouped[0].end, pieces[1].end);
+      expect(grouped[1].text, '明日は雨です。');
+      expect(grouped[1].start, pieces[2].start);
+      expect(grouped[1].end, pieces[3].end);
+    });
+
+    test('keeps fragments when sentence grouping is invalid', () {
+      final pieces = [_cue(0, 1000, '今日は'), _cue(1000, 2000, '晴れです。')];
+      expect(
+        JapaneseStudyTimeline.applySentenceGroups(pieces, const [
+          [1, 0],
+        ]),
+        same(pieces),
+      );
+      expect(
+        JapaneseStudyTimeline.applySentenceGroups(pieces, const [
+          [0],
+        ]),
+        same(pieces),
+      );
+    });
   });
 
   group('token highlighting', () {

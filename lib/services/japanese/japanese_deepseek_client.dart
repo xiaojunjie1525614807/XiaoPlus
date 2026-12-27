@@ -95,6 +95,78 @@ class JapaneseDeepSeekClient {
     return result;
   }
 
+  /// Groups consecutive fragments into complete grammatical sentences.
+  ///
+  /// Returns indexes into [texts]. The grouping never changes the text of a
+  /// fragment; it only decides which neighboring fragments belong together.
+  Future<List<List<int>>?> group(
+    List<String> texts, {
+    CancelToken? cancelToken,
+  }) async {
+    if (texts.isEmpty) return const [];
+    final items = [
+      for (var i = 0; i < texts.length; i++)
+        <String, Object>{'id': i, 'text': texts[i]},
+    ];
+    const systemPrompt =
+        '你是日语语法分句助手。输入 JSON items，按顺序给出连续的日语字幕/语音识别片段，'
+        '每项含 id 和 text。片段可能在一句话中间被字幕或识别切碎，也可能包含若干分句。'
+        '请把属于同一个完整语法句的连续片段合并成一组：从句或中途换气的片段如果属于同一句，'
+        '应合并；不要合并两个语义完整的独立句子。不能拆分任何片段，不能改写、增加或删除文字，'
+        '所有 id 必须按原顺序完整出现一次。'
+        '只输出 JSON，不要输出解释或 Markdown：'
+        '{"groups":[{"ids":[0]},{"ids":[1,2]}]}。';
+    final decoded = await _requestItems(
+      systemPrompt: systemPrompt,
+      items: items,
+      cancelToken: cancelToken,
+    );
+    return parseGroups(decoded, texts.length);
+  }
+
+  /// Parses and validates a grouping produced by [group].
+  static List<List<int>>? parseGroups(Object? decoded, int itemCount) {
+    if (itemCount < 0) return null;
+    final rawGroups = decoded is Map
+        ? (decoded['groups'] ?? decoded['items'])
+        : decoded;
+    if (rawGroups is! List) return null;
+
+    final groups = <List<int>>[];
+    var expected = 0;
+    for (final rawGroup in rawGroups) {
+      final Object? rawIds;
+      if (rawGroup is Map) {
+        rawIds =
+            rawGroup['ids'] ??
+            rawGroup['id'] ??
+            rawGroup['indices'] ??
+            rawGroup['group'];
+      } else if (rawGroup is List || rawGroup is int) {
+        rawIds = rawGroup;
+      } else {
+        return null;
+      }
+      if (rawIds is! List && rawIds is! int) return null;
+      final ids = rawIds is List ? rawIds : [rawIds as int];
+      if (ids.isEmpty) return null;
+      final group = <int>[];
+      for (final rawId in ids) {
+        final id = switch (rawId) {
+          int value => value,
+          String value => int.tryParse(value),
+          _ => null,
+        };
+        if (id == null || id != expected) return null;
+        group.add(id);
+        expected++;
+      }
+      groups.add(group);
+    }
+    if (expected != itemCount) return null;
+    return groups;
+  }
+
   List<List<MapEntry<int, String>>> _buildBatches(
     Map<int, String> indexed,
   ) {

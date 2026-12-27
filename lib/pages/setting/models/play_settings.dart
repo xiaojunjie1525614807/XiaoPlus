@@ -269,7 +269,7 @@ List<SettingsModel> get playSettings => [
     title: '日语学习 AI 识别',
     subtitle:
         '本地 Moonshine / Kanaria / Haas-ja · 百炼 ASR，'
-        'DeepSeek 自动分句、翻译与语法讲解',
+        'DeepSeek 语法分句、翻译与语法讲解',
     leading: const Icon(Icons.record_voice_over_outlined),
     onTap: (_, _) => Get.to(() => const JapaneseAsrSettingPage()),
   ),

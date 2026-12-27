@@ -15,6 +15,7 @@ import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_morph_analyzer.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
@@ -263,13 +264,13 @@ class JapaneseStudyController extends GetxController {
         ? '当前视频没有日语字幕。\n\n'
               '$fallbackNote'
               '将使用手机本地的 $localDescription 识别，音频不会发送到云端。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做分句、翻译和语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译和做语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '每次开始识别都会加载本地模型，期间请保持 App 在前台。'
         : '当前视频没有日语字幕。\n\n'
               '将提取音频并发送到阿里云百炼进行语音识别。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 做分句、翻译和语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译和做语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '$costHint';
@@ -359,6 +360,8 @@ class JapaneseStudyController extends GetxController {
         }
       } else {
         sourceCues = await _segmentWithDeepSeek(sourceCues, runId);
+        if (!_isCurrent(runId)) return;
+        sourceCues = await _groupSentencesWithDeepSeek(sourceCues, runId);
         if (!_isCurrent(runId)) return;
         final aiResult = await _translateWithDeepSeek(sourceCues, runId);
         if (!_isCurrent(runId)) return;
@@ -498,6 +501,78 @@ class JapaneseStudyController extends GetxController {
     }
     if (!_isCurrent(runId)) return sourceCues;
     return JapaneseStudyTimeline.applySegments(sourceCues, result);
+  }
+
+  Future<List<JapaneseSubtitleCue>> _groupSentencesWithDeepSeek(
+    List<JapaneseSubtitleCue> sourceCues,
+    int runId,
+  ) async {
+    if (sourceCues.length < 2) return sourceCues;
+    final JapaneseDeepSeekConfig config;
+    try {
+      config = await JapaneseDeepSeekSettings.load();
+    } catch (_) {
+      return sourceCues;
+    }
+    if (!_isCurrent(runId)) return sourceCues;
+    if (!config.autoTranslate || !config.isConfigured) return sourceCues;
+
+    final cacheKey = JapaneseStudyGroupingCache.cacheKey(
+      cues: sourceCues,
+      model: config.model,
+    );
+    final cached = await JapaneseStudyGroupingCache.load(cacheKey);
+    if (!_isCurrent(runId)) return sourceCues;
+    if (cached != null) {
+      return JapaneseStudyTimeline.applySentenceGroups(sourceCues, cached);
+    }
+
+    final token = CancelToken();
+    _translationCancelToken = token;
+    if (_isCurrent(runId)) status.value = '正在用 DeepSeek 整理语法句…';
+    try {
+      final groups = await JapaneseDeepSeekClient(config).group(
+        sourceCues.map((cue) => cue.text).toList(),
+        cancelToken: token,
+      );
+      if (!_isCurrent(runId)) return sourceCues;
+      if (groups == null || groups.isEmpty) {
+        SmartDialog.showToast('自动语法分句失败，先按当前分段显示');
+        return sourceCues;
+      }
+      try {
+        await JapaneseStudyGroupingCache.save(
+          key: cacheKey,
+          model: config.model,
+          itemCount: sourceCues.length,
+          groups: groups,
+        );
+      } catch (_) {
+        // A cache write failure must not discard successful grouping.
+      }
+      return JapaneseStudyTimeline.applySentenceGroups(sourceCues, groups);
+    } on JapaneseDeepSeekCancelled {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      return sourceCues;
+    } on JapaneseDeepSeekException catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      SmartDialog.showToast('自动语法分句失败，先按当前分段显示：${e.message}');
+      return sourceCues;
+    } catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      SmartDialog.showToast('自动语法分句失败，先按当前分段显示：$e');
+      return sourceCues;
+    } finally {
+      if (identical(_translationCancelToken, token)) {
+        _translationCancelToken = null;
+      }
+    }
   }
 
   Future<JapaneseDeepSeekAnalysis> _translateWithDeepSeek(

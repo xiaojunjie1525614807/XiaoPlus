@@ -106,6 +106,44 @@ abstract final class JapaneseStudyTimeline {
     return expanded;
   }
 
+  /// Merges consecutive sentence pieces into one study line per grammar
+  /// sentence.
+  ///
+  /// [groups] contains indexes into [sourceCues]. Every index must appear
+  /// exactly once, in order. If the model returned an invalid grouping, the
+  /// original pieces are kept unchanged.
+  static List<JapaneseSubtitleCue> applySentenceGroups(
+    List<JapaneseSubtitleCue> sourceCues,
+    List<List<int>> groups,
+  ) {
+    if (groups.isEmpty || sourceCues.isEmpty) return sourceCues;
+    final result = <JapaneseSubtitleCue>[];
+    var cursor = 0;
+    for (final group in groups) {
+      if (group.isEmpty) return sourceCues;
+      final pieces = <JapaneseSubtitleCue>[];
+      for (final index in group) {
+        if (index != cursor || index < 0 || index >= sourceCues.length) {
+          return sourceCues;
+        }
+        pieces.add(sourceCues[index]);
+        cursor++;
+      }
+      if (pieces.length == 1) {
+        result.add(pieces.single);
+      } else {
+        result.add(
+          JapaneseSubtitleCue(
+            start: pieces.first.start,
+            end: pieces.last.end,
+            text: pieces.map((piece) => piece.text).join(),
+          ),
+        );
+      }
+    }
+    return cursor == sourceCues.length ? result : sourceCues;
+  }
+
   static List<JapaneseSubtitleCue> _buildCueSegments(
     JapaneseSubtitleCue cue,
     List<String> pieces,
