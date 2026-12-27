@@ -387,13 +387,18 @@ abstract final class JapaneseStudyTimeline {
   ///
   /// Punctuation is never highlighted. During a pause the previous spoken
   /// token remains active instead of making the highlight flicker off.
+  ///
+  /// One ASR token is sometimes split into several MeCab tokens, for example
+  /// 「ました」 becomes 「まし」 and 「た」. Those tokens share the same start
+  /// time in [JapaneseStudyLine.tokenStarts]. Spread a shared start over the
+  /// time until the next timestamp so every token can become active.
   static int tokenIndexAt({
     required JapaneseStudyLine line,
     required Duration position,
   }) {
     final tokens = line.tokens;
     if (tokens.isEmpty || position < line.start) return -1;
-    final tokenStarts = line.tokenStarts;
+    final tokenStarts = _resolvedTokenStarts(line);
     if (tokenStarts != null &&
         tokenStarts.length == tokens.length &&
         tokenStarts.any((time) => time != null)) {
@@ -437,6 +442,61 @@ abstract final class JapaneseStudyTimeline {
     }
     if (active >= 0) return active;
     return position < line.end ? firstSpoken : -1;
+  }
+
+  static List<Duration?>? _resolvedTokenStarts(JapaneseStudyLine line) {
+    final starts = line.tokenStarts;
+    final tokens = line.tokens;
+    if (starts == null || starts.length != tokens.length) return null;
+
+    final result = List<Duration?>.from(starts);
+    var cursor = 0;
+    while (cursor < starts.length) {
+      final start = starts[cursor];
+      if (start == null) {
+        cursor++;
+        continue;
+      }
+      var groupEnd = cursor + 1;
+      while (groupEnd < starts.length && starts[groupEnd] == start) {
+        groupEnd++;
+      }
+      if (groupEnd - cursor > 1) {
+        Duration? nextStart;
+        for (var i = groupEnd; i < starts.length; i++) {
+          final value = starts[i];
+          if (value != null && value > start) {
+            nextStart = value;
+            break;
+          }
+        }
+        final end = nextStart ?? line.end;
+        if (end > start) {
+          final weights = <double>[
+            for (var i = cursor; i < groupEnd; i++) _tokenWeight(tokens[i]),
+          ];
+          final totalWeight = weights.fold<double>(
+            0,
+            (sum, weight) => sum + weight,
+          );
+          if (totalWeight > 0) {
+            final durationUs = end.inMicroseconds - start.inMicroseconds;
+            var elapsedWeight = 0.0;
+            for (var i = cursor; i < groupEnd; i++) {
+              result[i] =
+                  start +
+                  Duration(
+                    microseconds: (durationUs * elapsedWeight / totalWeight)
+                        .round(),
+                  );
+              elapsedWeight += weights[i - cursor];
+            }
+          }
+        }
+      }
+      cursor = groupEnd;
+    }
+    return result;
   }
 
   static List<String> _splitLongClause(String piece) {

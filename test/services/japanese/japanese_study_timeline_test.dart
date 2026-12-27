@@ -349,7 +349,14 @@ void main() {
       expect(
         JapaneseStudyTimeline.tokenIndexAt(
           line: timedLine,
-          position: const Duration(seconds: 1),
+          position: const Duration(seconds: 4),
+        ),
+        1,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(milliseconds: 500),
         ),
         0,
       );
@@ -359,6 +366,38 @@ void main() {
           position: const Duration(seconds: 5),
         ),
         2,
+      );
+    });
+
+    test('spreads a shared final ASR token until the line ends', () {
+      final timedLine = JapaneseStudyLine(
+        start: Duration.zero,
+        end: const Duration(milliseconds: 900),
+        text: 'ました。',
+        tokens: [
+          _token('まし', 'まし', '動詞'),
+          _token('た', 'た', '助動詞'),
+          _token('。', '', '記号'),
+        ],
+        tokenStarts: const [
+          Duration.zero,
+          Duration.zero,
+          null,
+        ],
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(milliseconds: 300),
+        ),
+        0,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(milliseconds: 700),
+        ),
+        1,
       );
     });
   });
