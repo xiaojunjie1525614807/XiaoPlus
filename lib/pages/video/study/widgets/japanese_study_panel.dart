@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/video/study/japanese_study.dart';
+import 'package:PiliPlus/pages/setting/pages/japanese_study_cache_page.dart';
 import 'package:PiliPlus/pages/video/study/japanese_study_controller.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_text.dart';
 import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
@@ -106,6 +107,16 @@ class _StudyHeader extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 12),
+                ),
+                onPressed: () => Get.to(() => const JapaneseStudyCachePage()),
+                child: const Text('AI记录'),
               ),
               IconButton(
                 tooltip: '退出日语学习',
