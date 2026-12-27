@@ -365,6 +365,9 @@ class JapaneseStudyController extends GetxController {
         if (!_isCurrent(runId)) return;
         final aiResult = await _translateWithDeepSeek(sourceCues, runId);
         if (!_isCurrent(runId)) return;
+        // Keep cache keys based on the original recognized text; only smooth
+        // the punctuation that is shown for the already-grouped sentence.
+        sourceCues = JapaneseStudyTimeline.replaceInteriorPeriods(sourceCues);
         translations = aiResult.translations;
         grammarNotes = aiResult.grammarNotes;
       }

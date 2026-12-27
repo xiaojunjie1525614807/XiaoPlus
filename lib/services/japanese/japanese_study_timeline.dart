@@ -144,6 +144,71 @@ abstract final class JapaneseStudyTimeline {
     return cursor == sourceCues.length ? result : sourceCues;
   }
 
+  /// Replaces a sentence-ending period that ended up inside one grouped
+  /// grammar sentence with a comma.
+  ///
+  /// Local ASR models sometimes guess a sentence end at a pause. The grouping
+  /// pass can then confirm that the surrounding pieces are one sentence, so
+  /// those interior periods are display artifacts. Periods inside brackets or
+  /// quotes are left alone, and a final period is kept as the sentence end.
+  ///
+  /// This runs after the analysis cache key is computed, so it does not by
+  /// itself force DeepSeek to re-analyze already-cached videos.
+  static List<JapaneseSubtitleCue> replaceInteriorPeriods(
+    Iterable<JapaneseSubtitleCue> cues,
+  ) {
+    final result = <JapaneseSubtitleCue>[];
+    for (final cue in cues) {
+      final text = cue.text;
+      final buffer = StringBuffer();
+      var bracketDepth = 0;
+      var changed = false;
+
+      for (var i = 0; i < text.length; i++) {
+        final ch = text[i];
+        if (_openingBrackets.contains(ch)) bracketDepth++;
+
+        var next = i + 1;
+        while (next < text.length) {
+          final nextChar = text[next];
+          if (nextChar.trim().isNotEmpty &&
+              !_closingBrackets.contains(nextChar)) {
+            break;
+          }
+          next++;
+        }
+        final atEnd = next >= text.length;
+        final nextChar = atEnd ? '' : text[next];
+        final isPeriod = ch == '。' || ch == '．';
+        final nextIsPunctuation =
+            _terminalMarks.contains(nextChar) ||
+            _commaMarks.contains(nextChar) ||
+            _ellipsisMarks.contains(nextChar);
+        if (isPeriod && bracketDepth == 0 && !atEnd && !nextIsPunctuation) {
+          buffer.write('、');
+          changed = true;
+        } else {
+          buffer.write(ch);
+        }
+
+        if (_closingBrackets.contains(ch)) {
+          bracketDepth = math.max(0, bracketDepth - 1);
+        }
+      }
+
+      result.add(
+        changed
+            ? JapaneseSubtitleCue(
+                start: cue.start,
+                end: cue.end,
+                text: buffer.toString(),
+              )
+            : cue,
+      );
+    }
+    return result;
+  }
+
   static List<JapaneseSubtitleCue> _buildCueSegments(
     JapaneseSubtitleCue cue,
     List<String> pieces,

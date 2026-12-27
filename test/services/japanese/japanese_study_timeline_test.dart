@@ -175,6 +175,36 @@ void main() {
         same(pieces),
       );
     });
+
+    test('turns a pause period inside one grouped sentence into a comma', () {
+      final pieces = [
+        _cue(0, 1000, '今まで三人でしていたことを。'),
+        _cue(1000, 2000, 'これからは四人でするんだなあと思っていました。'),
+      ];
+      final grouped = JapaneseStudyTimeline.applySentenceGroups(pieces, const [
+        [0, 1],
+      ]);
+      final normalized = JapaneseStudyTimeline.replaceInteriorPeriods(
+        grouped,
+      );
+      expect(
+        normalized.single.text,
+        '今まで三人でしていたことを、これからは四人でするんだなあと思っていました。',
+      );
+      expect(normalized.single.start, pieces.first.start);
+      expect(normalized.single.end, pieces.last.end);
+    });
+
+    test('keeps periods inside quotes and at the sentence end', () {
+      const quoted = '彼は「明日は来ます。」と言いました。';
+      final cues = [
+        _cue(0, 1000, quoted),
+        _cue(1000, 2000, '今日は晴れです。'),
+      ];
+      final normalized = JapaneseStudyTimeline.replaceInteriorPeriods(cues);
+      expect(normalized[0].text, quoted);
+      expect(normalized[1].text, '今日は晴れです。');
+    });
   });
 
   group('token highlighting', () {
