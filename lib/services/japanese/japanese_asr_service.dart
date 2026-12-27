@@ -10,6 +10,7 @@ import 'package:PiliPlus/services/japanese/japanese_asr_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_common.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:PiliPlus/services/japanese/japanese_local_asr_session.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_timing.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:dio/dio.dart';
@@ -300,14 +301,20 @@ class JapaneseAsrService {
         final segment = segments[i];
         final pcm = await _readSegment(raf, segment, byteLength);
         if (pcm.isNotEmpty) {
-          final raw = await session.transcribePcm(pcm);
-          final text = QwenAsrClient.extractText(raw);
+          final result = await session.transcribePcm(pcm);
+          final text = QwenAsrClient.extractText(result.text);
           if (text.isNotEmpty) {
             cues.add(
               JapaneseSubtitleCue(
                 start: segment.start,
                 end: segment.end,
                 text: text,
+                timing: JapaneseStudyTiming.marksFromTokens(
+                  text: text,
+                  tokens: result.tokens,
+                  timestamps: result.timestamps,
+                  base: segment.start,
+                ),
               ),
             );
           }

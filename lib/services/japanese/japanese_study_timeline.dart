@@ -5,11 +5,10 @@ import 'package:PiliPlus/models/video/study/japanese_study.dart';
 /// Splits recognized Japanese speech into sentence-sized study lines and maps
 /// playback time to individual MeCab tokens.
 ///
-/// Moonshine does not expose word timestamps through the current native
-/// bindings, and the cloud ASR response has none either. Timing is therefore
-/// distributed inside each recognized cue by speech weight (roughly mora
-/// count). The resulting highlight follows the sentence and advances word by
-/// word; it is an approximation rather than forced alignment.
+/// Local ASR models that expose token timestamps provide per-word starts for
+/// the highlight. Older caches, Moonshine, and the cloud ASR response have no
+/// token timings; for those, timing is distributed inside each recognized cue
+/// by speech weight (roughly mora count) as an approximation.
 abstract final class JapaneseStudyTimeline {
   static const int maxSegmentCharacters = 48;
   static const int _minClauseCharacters = 8;
@@ -394,6 +393,24 @@ abstract final class JapaneseStudyTimeline {
   }) {
     final tokens = line.tokens;
     if (tokens.isEmpty || position < line.start) return -1;
+    final tokenStarts = line.tokenStarts;
+    if (tokenStarts != null &&
+        tokenStarts.length == tokens.length &&
+        tokenStarts.any((time) => time != null)) {
+      Duration? latestStart;
+      var active = -1;
+      for (var i = 0; i < tokens.length; i++) {
+        final start = tokenStarts[i];
+        if (start == null || start > position || tokens[i].isSymbol) {
+          continue;
+        }
+        if (latestStart == null || start > latestStart) {
+          active = i;
+          latestStart = start;
+        }
+      }
+      return active;
+    }
 
     final weights = [for (final token in tokens) _tokenWeight(token)];
     final totalWeight = weights.fold<double>(0, (sum, weight) => sum + weight);

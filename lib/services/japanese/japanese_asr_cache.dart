@@ -165,6 +165,14 @@ abstract final class JapaneseAsrCache {
             'start': cue.start.inMilliseconds,
             'end': cue.end.inMilliseconds,
             'text': cue.text,
+            if (cue.timing case final timing? when timing.isNotEmpty)
+              'timing': [
+                for (final mark in timing)
+                  <String, Object?>{
+                    'offset': mark.offset,
+                    'time': mark.time.inMilliseconds,
+                  },
+              ],
           },
       ],
     };
@@ -211,10 +219,43 @@ abstract final class JapaneseAsrCache {
       final end = _toDuration(item['end']);
       final text = item['text']?.toString().trim() ?? '';
       if (text.isEmpty || end <= start) continue;
-      cues.add(JapaneseSubtitleCue(start: start, end: end, text: text));
+      cues.add(
+        JapaneseSubtitleCue(
+          start: start,
+          end: end,
+          text: text,
+          timing: _parseTiming(item['timing'], text.length),
+        ),
+      );
     }
     cues.sort((a, b) => a.start.compareTo(b.start));
     return cues;
+  }
+
+  static List<JapaneseTimingMark>? _parseTiming(Object? raw, int textLength) {
+    if (raw is! List) return null;
+    final marks = <JapaneseTimingMark>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final offset = _toInt(item['offset']);
+      final time = _toInt(item['time']);
+      if (offset == null ||
+          time == null ||
+          offset < 0 ||
+          offset >= textLength ||
+          time < 0) {
+        continue;
+      }
+      marks.add(
+        JapaneseTimingMark(
+          offset: offset,
+          time: Duration(milliseconds: time),
+        ),
+      );
+    }
+    if (marks.isEmpty) return null;
+    marks.sort((a, b) => a.offset.compareTo(b.offset));
+    return marks;
   }
 
   static (String, String) _splitKey(String key) {

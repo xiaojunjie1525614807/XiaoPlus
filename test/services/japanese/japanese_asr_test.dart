@@ -187,6 +187,7 @@ void main() {
         JapaneseLocalAsrModel.moonshine.urlFor('tokens.txt'),
         endsWith('/tokens.txt'),
       );
+      expect(JapaneseLocalAsrModel.moonshine.supportsTokenTimings, isFalse);
     });
 
     test('declares the Haas-ja v1.5 files and resolves the model by id', () {
@@ -206,6 +207,7 @@ void main() {
       );
       expect(haas.family, JapaneseLocalAsrFamily.nemoTransducer);
       expect(haas.featureDim, 128);
+      expect(haas.supportsTokenTimings, isTrue);
       expect(haas.urlFor('tokens.txt'), endsWith('/tokens.txt'));
       expect(
         haas.urlFor('decoder.int8.onnx'),
@@ -239,6 +241,7 @@ void main() {
       );
       expect(kanaria.family, JapaneseLocalAsrFamily.transducer);
       expect(kanaria.featureDim, 80);
+      expect(kanaria.supportsTokenTimings, isTrue);
       expect(kanaria.isFast, isTrue);
       expect(kanaria.urlFor('encoder.q8.onnx'), endsWith('/encoder.q8.onnx'));
       expect(JapaneseLocalAsrModel.byId(kanaria.id), same(kanaria));
@@ -811,6 +814,12 @@ void main() {
           start: Duration(milliseconds: 100),
           end: Duration(milliseconds: 900),
           text: 'テスト',
+          timing: [
+            JapaneseTimingMark(
+              offset: 0,
+              time: Duration(milliseconds: 120),
+            ),
+          ],
         ),
       ];
       expect(await JapaneseAsrCache.contains('BV1test_1'), isFalse);
@@ -825,6 +834,11 @@ void main() {
       expect(loaded!.single.text, 'テスト');
       expect(loaded.single.start, const Duration(milliseconds: 100));
       expect(loaded.single.end, const Duration(milliseconds: 900));
+      expect(loaded.single.timing?.single.offset, 0);
+      expect(
+        loaded.single.timing?.single.time,
+        const Duration(milliseconds: 120),
+      );
       expect(await JapaneseAsrCache.clearAll(), 1);
       expect(await JapaneseAsrCache.load('BV1test_1'), isNull);
       await JapaneseAsrCache.save(

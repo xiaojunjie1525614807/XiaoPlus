@@ -275,5 +275,91 @@ void main() {
         -1,
       );
     });
+
+    test('holds the spoken word across a background-music gap', () {
+      final timedLine = JapaneseStudyLine(
+        start: Duration.zero,
+        end: const Duration(seconds: 10),
+        text: '今日は晴れです。',
+        tokens: [
+          _token('今日', 'きょう', '名詞'),
+          _token('は', 'は', '助詞'),
+          _token('晴れ', 'はれ', '名詞'),
+          _token('です', 'です', '助動詞'),
+          _token('。', '', '記号'),
+        ],
+        tokenStarts: const [
+          Duration.zero,
+          Duration(seconds: 1),
+          Duration(seconds: 5),
+          Duration(seconds: 6),
+          Duration(seconds: 7),
+        ],
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(milliseconds: 500),
+        ),
+        0,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(seconds: 4),
+        ),
+        1,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(milliseconds: 5500),
+        ),
+        2,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(seconds: 9),
+        ),
+        3,
+      );
+    });
+
+    test('does not skip a word just because its ASR token is shared', () {
+      final timedLine = JapaneseStudyLine(
+        start: Duration.zero,
+        end: const Duration(seconds: 10),
+        text: '今日は晴れです。',
+        tokens: [
+          _token('今日', 'きょう', '名詞'),
+          _token('は', 'は', '助詞'),
+          _token('晴れ', 'はれ', '名詞'),
+          _token('です', 'です', '助動詞'),
+          _token('。', '', '記号'),
+        ],
+        tokenStarts: const [
+          Duration.zero,
+          Duration.zero,
+          Duration(seconds: 5),
+          Duration(seconds: 6),
+          Duration(seconds: 7),
+        ],
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(seconds: 1),
+        ),
+        0,
+      );
+      expect(
+        JapaneseStudyTimeline.tokenIndexAt(
+          line: timedLine,
+          position: const Duration(seconds: 5),
+        ),
+        2,
+      );
+    });
   });
 }

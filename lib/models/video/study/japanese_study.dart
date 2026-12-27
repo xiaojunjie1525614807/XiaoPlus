@@ -3,16 +3,30 @@
 /// The raw subtitle cue is kept separate from [JapaneseStudyLine] because
 /// translation tracks are also represented as [JapaneseSubtitleCue]s while
 /// aligning them with the source lines.
+class JapaneseTimingMark {
+  const JapaneseTimingMark({required this.offset, required this.time});
+
+  /// UTF-16 offset of the first character this timing applies to.
+  final int offset;
+
+  /// Absolute playback time at which [offset] starts.
+  final Duration time;
+}
+
 class JapaneseSubtitleCue {
   const JapaneseSubtitleCue({
     required this.start,
     required this.end,
     required this.text,
+    this.timing,
   });
 
   final Duration start;
   final Duration end;
   final String text;
+
+  /// Optional token-start timings for ASR results that expose them.
+  final List<JapaneseTimingMark>? timing;
 }
 
 /// One morpheme produced by the Japanese morphological analyzer.
@@ -98,6 +112,7 @@ class JapaneseStudyLine {
     required this.end,
     required this.text,
     required this.tokens,
+    this.tokenStarts,
     this.translation,
     this.grammarNote,
   });
@@ -106,6 +121,12 @@ class JapaneseStudyLine {
   final Duration end;
   final String text;
   final List<JapaneseToken> tokens;
+
+  /// Per-token start times when the ASR model exposed token timestamps.
+  ///
+  /// Entries match [tokens] by index and are null for tokens without timing
+  /// (for example punctuation before the first recognized token).
+  final List<Duration?>? tokenStarts;
   final String? translation;
   final String? grammarNote;
 }

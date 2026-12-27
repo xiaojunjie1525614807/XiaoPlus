@@ -258,6 +258,9 @@ class JapaneseLocalAsrModel {
   final String summary;
   final String modelCardUrl;
   final JapaneseLocalAsrFamily family;
+
+  /// Whether this model's recognizer returns token-level timestamps.
+  bool get supportsTokenTimings => family != JapaneseLocalAsrFamily.moonshine;
   final List<JapaneseLocalAsrModelFile> files;
   final int expectedBytes;
   final List<String> downloadBaseUrls;

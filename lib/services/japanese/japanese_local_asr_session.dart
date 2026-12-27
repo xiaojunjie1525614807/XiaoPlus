@@ -7,6 +7,18 @@ import 'package:PiliPlus/services/japanese/japanese_local_asr_model.dart';
 import 'package:path/path.dart' as path;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
+class JapaneseLocalAsrResult {
+  const JapaneseLocalAsrResult({
+    required this.text,
+    required this.tokens,
+    required this.timestamps,
+  });
+
+  final String text;
+  final List<String> tokens;
+  final List<double> timestamps;
+}
+
 /// A long-lived isolate hosting one local recognizer.
 ///
 /// Loading the model is expensive, so the isolate is reused for all speech
@@ -101,7 +113,7 @@ class JapaneseLocalAsrSession {
     }
   }
 
-  Future<String> transcribePcm(Uint8List pcm) async {
+  Future<JapaneseLocalAsrResult> transcribePcm(Uint8List pcm) async {
     if (_closed) {
       throw const JapaneseLocalAsrException('本地识别引擎已关闭');
     }
@@ -114,7 +126,20 @@ class JapaneseLocalAsrSession {
     if (error != null) {
       throw JapaneseLocalAsrException(error.toString());
     }
-    return response['text']?.toString().trim() ?? '';
+    final rawTokens = response['tokens'];
+    final rawTimestamps = response['timestamps'];
+    return JapaneseLocalAsrResult(
+      text: response['text']?.toString() ?? '',
+      tokens: rawTokens is List
+          ? [for (final value in rawTokens) value?.toString() ?? '']
+          : const [],
+      timestamps: rawTimestamps is List
+          ? [
+              for (final value in rawTimestamps)
+                if (value is num) value.toDouble(),
+            ]
+          : const [],
+    );
   }
 
   Future<void> close() async {
@@ -222,8 +247,13 @@ void _japaneseLocalAsrWorker(_JapaneseLocalAsrWorkerStart start) {
         if (pcm is! Uint8List) {
           throw const FormatException('音频数据格式不正确');
         }
-        final text = _recognizePcm(recognizer!, pcm);
-        start.responsePort.send(<String, Object?>{'id': id, 'text': text});
+        final result = _recognizePcm(recognizer!, pcm);
+        start.responsePort.send(<String, Object?>{
+          'id': id,
+          'text': result.text,
+          'tokens': result.tokens,
+          'timestamps': result.timestamps,
+        });
       } catch (e) {
         start.responsePort.send(<String, Object?>{'id': id, 'error': '$e'});
       }
@@ -235,14 +265,28 @@ void _japaneseLocalAsrWorker(_JapaneseLocalAsrWorkerStart start) {
   }
 }
 
-String _recognizePcm(sherpa_onnx.OfflineRecognizer recognizer, Uint8List pcm) {
+JapaneseLocalAsrResult _recognizePcm(
+  sherpa_onnx.OfflineRecognizer recognizer,
+  Uint8List pcm,
+) {
   final samples = pcm16ToFloat32(pcm);
-  if (samples.isEmpty) return '';
+  if (samples.isEmpty) {
+    return const JapaneseLocalAsrResult(
+      text: '',
+      tokens: [],
+      timestamps: [],
+    );
+  }
   final stream = recognizer.createStream();
   try {
     stream.acceptWaveform(samples: samples, sampleRate: 16000);
     recognizer.decode(stream);
-    return recognizer.getResult(stream).text;
+    final result = recognizer.getResult(stream);
+    return JapaneseLocalAsrResult(
+      text: result.text,
+      tokens: result.tokens,
+      timestamps: result.timestamps,
+    );
   } finally {
     stream.free();
   }

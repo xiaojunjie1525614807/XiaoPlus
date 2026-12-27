@@ -16,6 +16,7 @@ import 'package:PiliPlus/services/japanese/japanese_morph_analyzer.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_timing.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
@@ -157,7 +158,21 @@ class JapaneseStudyController extends GetxController {
     }
     final cached = await JapaneseAsrCache.load(cacheKey);
     if (isClosed) return false;
-    if (cached == null || cached.isEmpty) {
+    var useCache = cached != null && cached.isNotEmpty;
+    var timingRefreshConfirmed = false;
+    if (cached != null &&
+        cached.isNotEmpty &&
+        runtime.engine == JapaneseAsrEngine.local &&
+        (runtime.localModel?.supportsTokenTimings ?? false) &&
+        !_hasTokenTiming(cached)) {
+      final refresh = await _confirmTimingRefresh();
+      if (isClosed) return false;
+      if (refresh == true) {
+        useCache = false;
+        timingRefreshConfirmed = true;
+      }
+    }
+    if (!useCache && !timingRefreshConfirmed) {
       final confirmed = await _confirmAsr(
         runtime,
         config,
@@ -169,7 +184,7 @@ class JapaneseStudyController extends GetxController {
     _preparedRuntime = runtime;
     _preparedAsrConfig = config;
     _preparedAsrCacheKey = cacheKey;
-    _cachedAsrCues = cached;
+    _cachedAsrCues = useCache ? cached : null;
     activeAsrEngine.value = runtime.engine;
     activeLocalModel.value = runtime.localModel;
     japaneseTrack.value = null;
@@ -178,6 +193,42 @@ class JapaneseStudyController extends GetxController {
     );
     usingAsr.value = true;
     return true;
+  }
+
+  bool _hasTokenTiming(List<JapaneseSubtitleCue> cues) {
+    if (cues.isEmpty) return false;
+    for (final cue in cues) {
+      if (cue.timing == null || cue.timing!.isEmpty) return false;
+    }
+    return true;
+  }
+
+  Future<bool?> _confirmTimingRefresh() async {
+    final context = Get.context;
+    if (context == null) return false;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('旧识别缓存没有逐词时间'),
+        content: const Text(
+          '这个视频的识别结果来自旧版本。有背景音乐时，原来的单词高亮和自动滚动'
+          '只是按字数估算，可能不准。\n\n'
+          '重新在本地识别一次可以取得逐词时间轴。这里只会重新进行语音识别；'
+          '识别文本不变时，已有的翻译和语法讲解缓存会继续复用。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('暂用旧缓存'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('重新识别'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showAsrSetupDialog(
@@ -328,6 +379,9 @@ class JapaneseStudyController extends GetxController {
       if (sourceCues.isEmpty) {
         throw const FormatException('日语字幕为空');
       }
+      final timedSources = usingAsr.value
+          ? List<JapaneseSubtitleCue>.from(sourceCues)
+          : const <JapaneseSubtitleCue>[];
 
       final zh = chineseTrack.value;
       final splitSource = zh == null || usingAsr.value;
@@ -373,6 +427,11 @@ class JapaneseStudyController extends GetxController {
       }
       if (!_isCurrent(runId)) return;
 
+      final timedCharacters = JapaneseStudyTiming.alignCharacters(
+        timedSources: timedSources,
+        finalCues: sourceCues,
+      );
+
       status.value = '正在初始化日语词典（首次使用会慢一些）…';
       final analyzer = JapaneseMorphAnalyzer.instance;
       await analyzer.ensureInitialized();
@@ -385,12 +444,30 @@ class JapaneseStudyController extends GetxController {
         final cue = sourceCues[i];
         final tokens = await analyzer.analyze(cue.text);
         if (!_isCurrent(runId)) return;
+        final characterTimes = timedCharacters?[i];
+        final tokenStarts = characterTimes == null
+            ? null
+            : JapaneseStudyTiming.tokenStarts(
+                text: cue.text,
+                tokens: tokens,
+                characterTimes: characterTimes,
+              );
+        Duration? firstTimedCharacter;
+        if (characterTimes != null) {
+          for (final time in characterTimes) {
+            if (time != null) {
+              firstTimedCharacter = time;
+              break;
+            }
+          }
+        }
         result.add(
           JapaneseStudyLine(
-            start: cue.start,
+            start: firstTimedCharacter ?? cue.start,
             end: cue.end,
             text: cue.text,
             tokens: tokens,
+            tokenStarts: tokenStarts,
             translation: translations[i],
             grammarNote: grammarNotes[i],
           ),
