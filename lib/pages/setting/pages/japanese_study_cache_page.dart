@@ -2,7 +2,10 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_cache_inspector.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Lists videos with a local AI-recognition cache and shows which ASR model
@@ -42,6 +45,54 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
       } catch (_) {}
       return null;
     });
+  }
+
+  Future<void> _openVideo(JapaneseStudyVideoRecord video) async {
+    final cid = video.cid;
+    if (cid == null || cid <= 0) {
+      SmartDialog.showToast('缺少视频分P信息，无法打开');
+      return;
+    }
+    final bvid = video.bvid;
+    final aid = video.aid;
+    if ((bvid == null || bvid.isEmpty) && (aid == null || aid <= 0)) {
+      SmartDialog.showToast('缺少视频信息，无法打开');
+      return;
+    }
+    try {
+      if (video.videoType == VideoType.pgc.name) {
+        final seasonId = video.seasonId;
+        final epId = video.epId;
+        if (seasonId == null && epId == null) {
+          SmartDialog.showToast('缺少番剧信息，无法打开');
+          return;
+        }
+        await PageUtils.viewPgc(seasonId: seasonId, epId: epId);
+        return;
+      }
+      if (video.videoType == VideoType.pugv.name) {
+        await PageUtils.viewPugv(
+          seasonId: video.seasonId,
+          epId: video.epId,
+          aid: video.aid,
+        );
+        return;
+      }
+      final navigation = PageUtils.toVideoPage(
+        videoType: VideoType.ugc,
+        aid: aid,
+        bvid: bvid,
+        cid: cid,
+        epId: video.epId,
+        seasonId: video.seasonId,
+        pgcType: video.pgcType,
+        cover: video.cover,
+        title: video.title,
+      );
+      if (navigation != null) await navigation;
+    } catch (e) {
+      SmartDialog.showToast('打开视频失败：$e');
+    }
   }
 
   @override
@@ -121,9 +172,9 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                         inspection.deepSeekReady
                             ? '按当前 DeepSeek 设置（${inspection.deepSeekModel}，'
                                   '语法${inspection.grammarEnabled ? '开' : '关'}）判断。'
-                                  '同一视频切换识别模型后会分开显示。'
+                                  '同一视频切换识别模型后会分开显示。点击条目可打开视频。'
                             : 'DeepSeek 未配置或未开启自动翻译，当前只显示 AI 识别缓存。'
-                                  '配置后可按当前设置查看分析状态。',
+                                  '配置后可按当前设置查看分析状态。点击条目可打开视频。',
                         style: textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                           height: 1.45,
@@ -139,6 +190,7 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                   child: _VideoRecordCard(
                     video: video,
                     titleFuture: _titleFor(video),
+                    onTap: () => _openVideo(video),
                   ),
                 );
               },
@@ -154,10 +206,12 @@ class _VideoRecordCard extends StatelessWidget {
   const _VideoRecordCard({
     required this.video,
     required this.titleFuture,
+    required this.onTap,
   });
 
   final JapaneseStudyVideoRecord video;
   final Future<String?> titleFuture;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -165,63 +219,73 @@ class _VideoRecordCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  video.analyzed
-                      ? Icons.check_circle_outline
-                      : Icons.radio_button_unchecked,
-                  size: 18,
-                  color: video.analyzed ? scheme.primary : scheme.outline,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: FutureBuilder<String?>(
-                    future: titleFuture,
-                    builder: (context, snapshot) {
-                      final title = snapshot.data;
-                      return Text(
-                        title != null && title.trim().isNotEmpty
-                            ? title.trim()
-                            : video.preview,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                        ),
-                      );
-                    },
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    video.analyzed
+                        ? Icons.check_circle_outline
+                        : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: video.analyzed ? scheme.primary : scheme.outline,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final model in video.models)
-                  _ModelStatusChip(
-                    label: model.modelLabel,
-                    analyzed: model.analyzed,
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: FutureBuilder<String?>(
+                      future: titleFuture,
+                      builder: (context, snapshot) {
+                        final title = snapshot.data;
+                        return Text(
+                          title != null && title.trim().isNotEmpty
+                              ? title.trim()
+                              : video.preview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '最近识别：${_formatTime(video.updatedAt)}',
-              style: textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 20,
+                    color: scheme.outline,
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final model in video.models)
+                    _ModelStatusChip(
+                      label: model.modelLabel,
+                      analyzed: model.analyzed,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '最近识别：${_formatTime(video.updatedAt)}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -734,6 +734,10 @@ void main() {
         cid: 1,
         aid: 2,
         cover: 'https://example.com/cover.jpg',
+        videoType: 'ugc',
+        epId: 11,
+        seasonId: 22,
+        pgcType: 33,
       );
       await JapaneseAsrCache.save(
         key: 'av42_123_local-haas',
@@ -751,6 +755,10 @@ void main() {
       expect(withMetadata.cid, 1);
       expect(withMetadata.aid, 2);
       expect(withMetadata.cover, 'https://example.com/cover.jpg');
+      expect(withMetadata.videoType, 'ugc');
+      expect(withMetadata.epId, 11);
+      expect(withMetadata.seasonId, 22);
+      expect(withMetadata.pgcType, 33);
       final legacyVideo = scanned.firstWhere(
         (entry) => entry.baseKey == 'av42_123',
       );

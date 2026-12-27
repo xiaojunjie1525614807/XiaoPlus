@@ -655,6 +655,10 @@ class JapaneseStudyController extends GetxController {
           cid: _video.cid.value,
           aid: _video.aid,
           cover: _video.cover.value,
+          videoType: _video.videoType.name,
+          epId: _video.epId,
+          seasonId: _video.seasonId,
+          pgcType: _video.pgcType,
         );
       } catch (_) {
         // A cache write failure should not throw away a successful result.

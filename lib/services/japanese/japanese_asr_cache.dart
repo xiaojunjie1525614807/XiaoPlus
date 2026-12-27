@@ -20,6 +20,10 @@ class JapaneseAsrCacheEntry {
     this.cid,
     this.aid,
     this.cover,
+    this.videoType,
+    this.epId,
+    this.seasonId,
+    this.pgcType,
   });
 
   final String key;
@@ -33,6 +37,10 @@ class JapaneseAsrCacheEntry {
   final int? cid;
   final int? aid;
   final String? cover;
+  final String? videoType;
+  final int? epId;
+  final int? seasonId;
+  final int? pgcType;
 }
 
 /// Stores AI-recognized Japanese cues locally so a video only needs to be
@@ -93,6 +101,10 @@ abstract final class JapaneseAsrCache {
             cid: _toInt(decoded['cid']) ?? parsedCid,
             aid: _toInt(decoded['aid']) ?? parsedAid,
             cover: storedCover.isEmpty ? null : storedCover,
+            videoType: _nonEmpty(decoded['videoType']),
+            epId: _toInt(decoded['epId']),
+            seasonId: _toInt(decoded['seasonId']),
+            pgcType: _toInt(decoded['pgcType']),
           ),
         );
       } catch (_) {
@@ -126,6 +138,10 @@ abstract final class JapaneseAsrCache {
     int? cid,
     int? aid,
     String? cover,
+    String? videoType,
+    int? epId,
+    int? seasonId,
+    int? pgcType,
   }) async {
     final file = File(_filePath(key));
     await file.parent.create(recursive: true);
@@ -138,6 +154,11 @@ abstract final class JapaneseAsrCache {
       if (cid != null && cid > 0) 'cid': cid,
       if (aid != null && aid > 0) 'aid': aid,
       if (cover != null && cover.trim().isNotEmpty) 'cover': cover.trim(),
+      if (videoType != null && videoType.trim().isNotEmpty)
+        'videoType': videoType.trim(),
+      'epId': ?epId,
+      'seasonId': ?seasonId,
+      'pgcType': ?pgcType,
       'cues': [
         for (final cue in cues)
           <String, Object?>{
@@ -201,6 +222,11 @@ abstract final class JapaneseAsrCache {
     String value => int.tryParse(value),
     _ => null,
   };
+
+  static String? _nonEmpty(Object? value) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty ? null : text;
+  }
 
   static Duration _toDuration(Object? value) {
     final milliseconds = switch (value) {

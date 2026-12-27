@@ -28,6 +28,10 @@ class JapaneseStudyVideoRecord {
     this.cover,
     this.cid,
     this.aid,
+    this.videoType,
+    this.epId,
+    this.seasonId,
+    this.pgcType,
   });
 
   final String videoKey;
@@ -36,6 +40,10 @@ class JapaneseStudyVideoRecord {
   final String? cover;
   final int? cid;
   final int? aid;
+  final String? videoType;
+  final int? epId;
+  final int? seasonId;
+  final int? pgcType;
   final List<JapaneseStudyAsrRecord> models;
 
   bool get analyzed => models.any((model) => model.analyzed);
@@ -146,6 +154,10 @@ abstract final class JapaneseStudyCacheInspector {
           cover: cover,
           cid: first.cid,
           aid: first.aid,
+          videoType: first.videoType,
+          epId: first.epId,
+          seasonId: first.seasonId,
+          pgcType: first.pgcType,
           models: models,
         ),
       );
