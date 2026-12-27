@@ -129,6 +129,9 @@ class _JapaneseTokenView extends StatelessWidget {
     final horizontalPadding = token.isSymbol ? 2.0 : (dense ? 3.0 : 4.0);
     final active = highlighted && !token.isSymbol;
     final annotationColor = secondary;
+    final readingColor = token.readingFromContext
+        ? Theme.of(context).colorScheme.primary
+        : annotationColor;
     final activeBackground = active ? const Color(0xFFFFC857) : backgroundColor;
 
     final content = Column(
@@ -145,7 +148,7 @@ class _JapaneseTokenView extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     style: TextStyle(
-                      color: annotationColor,
+                      color: readingColor,
                       fontSize: readingSize,
                       height: 1.1,
                     ),
@@ -222,11 +225,19 @@ class _JapaneseTokenView extends StatelessWidget {
     }
     if (token.reading.isNotEmpty) {
       if (buffer.isNotEmpty) buffer.write('\n');
-      buffer.write('读音：${token.reading}');
+      buffer.write(
+        token.readingFromContext
+            ? '读音：${token.reading}（DeepSeek 按上下文选择）'
+            : '读音：${token.reading}',
+      );
     }
     if (token.baseForm.isNotEmpty && token.baseForm != token.surface) {
       if (buffer.isNotEmpty) buffer.write('\n');
       buffer.write('原形：${token.baseForm}');
+    }
+    if (token.suggestedSurface case final suggested?) {
+      if (buffer.isNotEmpty) buffer.write('\n');
+      buffer.write('AI 汉字建议：$suggested');
     }
     return buffer.toString();
   }
@@ -242,6 +253,7 @@ class JapaneseStudyLineView extends StatelessWidget {
     required this.showPosColors,
     required this.showTranslation,
     this.showGrammar = false,
+    this.showSuggestions = true,
     this.dense = false,
     this.onVideo = false,
     this.liveTokenIndex,
@@ -260,6 +272,7 @@ class JapaneseStudyLineView extends StatelessWidget {
   final bool showPosColors;
   final bool showTranslation;
   final bool showGrammar;
+  final bool showSuggestions;
   final bool dense;
   final bool onVideo;
   final RxInt? liveTokenIndex;
@@ -292,6 +305,14 @@ class JapaneseStudyLineView extends StatelessWidget {
     final showLineGrammar =
         showGrammar && grammarNote != null && grammarNote.isNotEmpty;
     final tokens = line.tokens;
+    final suggestions = showSuggestions
+        ? [
+            for (final token in tokens)
+              if (token.suggestedSurface case final suggested?
+                  when suggested != token.surface)
+                '${token.surface} → $suggested',
+          ]
+        : const <String>[];
     final liveIndex = liveTokenIndex;
     Widget buildTokens(int? activeIndex) => JapaneseTokenWrap(
       tokens: tokens,
@@ -368,6 +389,18 @@ class JapaneseStudyLineView extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     '语法：$grammarNote',
+                    style: TextStyle(
+                      color: secondary,
+                      fontSize: dense ? 11.5 : 12.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              if (suggestions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'AI 汉字建议：${suggestions.join('；')}',
                     style: TextStyle(
                       color: secondary,
                       fontSize: dense ? 11.5 : 12.5,

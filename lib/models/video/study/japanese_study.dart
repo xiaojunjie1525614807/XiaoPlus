@@ -39,6 +39,8 @@ class JapaneseToken {
     required this.partOfSpeechDetail,
     required this.baseForm,
     required this.pronunciation,
+    this.suggestedSurface,
+    this.readingFromContext = false,
   });
 
   /// Text as it appears in the subtitle.
@@ -61,11 +63,40 @@ class JapaneseToken {
 
   final String pronunciation;
 
+  /// A kanji spelling suggested by DeepSeek for the surrounding sentence.
+  ///
+  /// The original recognized [surface] is kept for display and timing; this is
+  /// only a suggestion.
+  final String? suggestedSurface;
+
+  /// Whether [reading] was chosen by DeepSeek from the sentence context.
+  final bool readingFromContext;
+
   static final RegExp _kanjiPattern = RegExp(
     r'[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF々〆]',
   );
 
   static bool containsKanji(String text) => _kanjiPattern.hasMatch(text);
+
+  JapaneseToken copyWith({
+    String? reading,
+    String? romaji,
+    String? pronunciation,
+    String? suggestedSurface,
+    bool? readingFromContext,
+  }) {
+    return JapaneseToken(
+      surface: surface,
+      reading: reading ?? this.reading,
+      romaji: romaji ?? this.romaji,
+      partOfSpeech: partOfSpeech,
+      partOfSpeechDetail: partOfSpeechDetail,
+      baseForm: baseForm,
+      pronunciation: pronunciation ?? this.pronunciation,
+      suggestedSurface: suggestedSurface ?? this.suggestedSurface,
+      readingFromContext: readingFromContext ?? this.readingFromContext,
+    );
+  }
 
   bool get hasKanji => containsKanji(surface);
 

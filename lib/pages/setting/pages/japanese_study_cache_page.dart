@@ -107,7 +107,7 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
           title: const Text('清除这个视频的缓存'),
           content: Text(
             '将删除“${video.preview}”的全部 AI 识别结果，以及已保存的语法分句、'
-            '翻译和语法讲解缓存。\n\n'
+            '翻译、上下文读音/汉字建议和语法讲解缓存。\n\n'
             '已下载的语音模型和 DeepSeek 设置不会受影响。下次打开这个视频会重新识别，'
             '可能需要等待，云端识别还可能产生费用。',
           ),
@@ -231,7 +231,7 @@ class _JapaneseStudyCachePageState extends State<JapaneseStudyCachePage> {
                                   '语法${inspection.grammarEnabled ? '开' : '关'}）判断。'
                                   '同一视频切换识别模型后会分开显示；分句规则变化后旧分析会显示未分析，'
                                   '重新打开视频即可更新。点击条目可打开视频，卡片内可单独清除这个视频的缓存。'
-                            : 'DeepSeek 未配置或未开启自动翻译，当前只显示 AI 识别缓存。'
+                            : 'DeepSeek 未配置或未开启翻译与读音分析，当前只显示 AI 识别缓存。'
                                   '配置后可按当前设置查看分析状态。点击条目可打开视频，'
                                   '卡片内可单独清除这个视频的缓存。',
                         style: textTheme.bodySmall?.copyWith(

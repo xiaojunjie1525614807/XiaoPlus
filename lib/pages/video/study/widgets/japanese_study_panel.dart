@@ -615,6 +615,7 @@ class JapaneseStudyOverlay extends StatelessWidget {
               showRomaji: controller.showRomaji.value,
               showPosColors: controller.showPosColors.value,
               showTranslation: controller.showTranslation.value,
+              showSuggestions: false,
               dense: true,
               onVideo: true,
               showTime: false,

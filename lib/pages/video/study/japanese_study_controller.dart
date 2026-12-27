@@ -19,6 +19,8 @@ import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timing.dart';
 import 'package:PiliPlus/services/japanese/japanese_subtitle_service.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_reading.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_reading_cache.dart';
 import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -315,13 +317,13 @@ class JapaneseStudyController extends GetxController {
         ? '当前视频没有日语字幕。\n\n'
               '$fallbackNote'
               '将使用手机本地的 $localDescription 识别，音频不会发送到云端。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译和做语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译、按上下文选读音并做语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '每次开始识别都会加载本地模型，期间请保持 App 在前台。'
         : '当前视频没有日语字幕。\n\n'
               '将提取音频并发送到阿里云百炼进行语音识别。\n'
-              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译和做语法讲解。\n'
+              '若已启用 DeepSeek 自动翻译，识别出的日语文本会发送给 DeepSeek 整理语法句、翻译、按上下文选读音并做语法讲解。\n'
               '只适用于日语原声；中文音频不会转成日语。\n'
               '识别结果可能有误。\n\n'
               '$costHint';
@@ -438,12 +440,42 @@ class JapaneseStudyController extends GetxController {
       if (!_isCurrent(runId)) return;
 
       total.value = sourceCues.length;
+      final tokenized = <List<JapaneseToken>>[];
+      for (var i = 0; i < sourceCues.length; i++) {
+        if (!_isCurrent(runId)) return;
+        tokenized.add(await analyzer.analyze(sourceCues[i].text));
+        if (!_isCurrent(runId)) return;
+        progress.value = i + 1;
+        status.value = '正在分析 ${i + 1}/${sourceCues.length}…';
+        if (i % 8 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      if (zh == null) {
+        final suggestions = await _analyzeReadingSuggestions(
+          sourceCues,
+          tokenized,
+          runId,
+        );
+        if (!_isCurrent(runId)) return;
+        if (suggestions != null) {
+          for (var i = 0; i < tokenized.length; i++) {
+            tokenized[i] = JapaneseStudyReading.applySuggestions(
+              tokenized[i],
+              suggestions[i],
+            );
+          }
+        }
+      }
+      if (!_isCurrent(runId)) return;
+
+      status.value = '正在整理学习卡片…';
       final result = <JapaneseStudyLine>[];
       for (var i = 0; i < sourceCues.length; i++) {
         if (!_isCurrent(runId)) return;
         final cue = sourceCues[i];
-        final tokens = await analyzer.analyze(cue.text);
-        if (!_isCurrent(runId)) return;
+        final tokens = tokenized[i];
         final characterTimes = timedCharacters?[i];
         final tokenStarts = characterTimes == null
             ? null
@@ -472,11 +504,6 @@ class JapaneseStudyController extends GetxController {
             grammarNote: grammarNotes[i],
           ),
         );
-        progress.value = i + 1;
-        status.value = '正在分析 ${i + 1}/${sourceCues.length}…';
-        if (i % 8 == 0) {
-          await Future<void>.delayed(Duration.zero);
-        }
       }
       if (!_isCurrent(runId)) return;
 
@@ -745,6 +772,101 @@ class JapaneseStudyController extends GetxController {
       translationSourceLabel.value = 'DeepSeek 翻译失败';
       SmartDialog.showToast('自动翻译失败：$e');
       return empty;
+    } finally {
+      if (identical(_translationCancelToken, token)) {
+        _translationCancelToken = null;
+      }
+    }
+  }
+
+  Future<Map<int, JapaneseReadingSuggestion>?> _analyzeReadingSuggestions(
+    List<JapaneseSubtitleCue> sourceCues,
+    List<List<JapaneseToken>> tokens,
+    int runId,
+  ) async {
+    if (!_isCurrent(runId)) return null;
+    final JapaneseDeepSeekConfig config;
+    try {
+      config = await JapaneseDeepSeekSettings.load();
+    } catch (_) {
+      return null;
+    }
+    if (!_isCurrent(runId)) return null;
+    if (!config.canAutoTranslate) return null;
+
+    final inputs = <JapaneseReadingInput>[];
+    for (var i = 0; i < sourceCues.length; i++) {
+      if (tokens[i].isEmpty) continue;
+      inputs.add(
+        JapaneseReadingInput(
+          id: i,
+          text: sourceCues[i].text,
+          tokens: [
+            for (var j = 0; j < tokens[i].length; j++)
+              JapaneseReadingTokenInput(
+                index: j,
+                text: tokens[i][j].surface,
+                reading: tokens[i][j].reading,
+                partOfSpeech: tokens[i][j].partOfSpeech,
+              ),
+          ],
+        ),
+      );
+    }
+    if (inputs.isEmpty) return null;
+
+    final cacheKey = JapaneseStudyReadingCache.cacheKey(
+      lines: inputs,
+      model: config.model,
+    );
+    final cached = await JapaneseStudyReadingCache.load(cacheKey);
+    if (!_isCurrent(runId)) return null;
+    if (cached != null) return cached;
+
+    final token = CancelToken();
+    _translationCancelToken = token;
+    if (_isCurrent(runId)) {
+      status.value = '正在用 DeepSeek 按上下文核对读音和汉字…';
+    }
+    try {
+      final suggestions = await JapaneseDeepSeekClient(config).suggestReadings(
+        inputs,
+        cancelToken: token,
+        onProgress: (done, total) {
+          if (_isCurrent(runId)) {
+            status.value = '正在用 DeepSeek 按上下文核对读音和汉字（$done/$total）…';
+          }
+        },
+      );
+      if (!_isCurrent(runId)) return null;
+      try {
+        await JapaneseStudyReadingCache.save(
+          key: cacheKey,
+          model: config.model,
+          suggestions: suggestions,
+          videoKey: _asrBaseCacheKey,
+        );
+      } catch (_) {
+        // A cache write failure must not discard successful suggestions.
+      }
+      return suggestions;
+    } on JapaneseDeepSeekCancelled {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      return null;
+    } on JapaneseDeepSeekException catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      SmartDialog.showToast('上下文读音分析失败，先使用词典读音：${e.message}');
+      return null;
+    } catch (e) {
+      if (token.isCancelled || !_isCurrent(runId)) {
+        throw const JapaneseAsrCancelled();
+      }
+      SmartDialog.showToast('上下文读音分析失败，先使用词典读音：$e');
+      return null;
     } finally {
       if (identical(_translationCancelToken, token)) {
         _translationCancelToken = null;

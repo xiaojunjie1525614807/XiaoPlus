@@ -124,6 +124,131 @@ class JapaneseDeepSeekClient {
     return parseGroups(decoded, texts.length);
   }
 
+  /// Suggests context-aware readings and kanji spellings for tokenized lines.
+  ///
+  /// The model may only propose changes to the supplied tokens; it is not
+  /// allowed to add or remove tokens or rewrite the sentence.
+  Future<Map<int, JapaneseReadingSuggestion>> suggestReadings(
+    List<JapaneseReadingInput> lines, {
+    CancelToken? cancelToken,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final inputs = [
+      for (final line in lines)
+        if (line.text.trim().isNotEmpty && line.tokens.isNotEmpty) line,
+    ];
+    if (inputs.isEmpty) return const {};
+
+    final batches = _buildReadingBatches(inputs);
+    final result = <int, JapaneseReadingSuggestion>{};
+    for (var i = 0; i < batches.length; i++) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const JapaneseDeepSeekCancelled();
+      }
+      final batch = batches[i];
+      final decoded = await _requestItems(
+        systemPrompt: _readingSystemPrompt,
+        items: [
+          for (final line in batch) line.toJson(),
+        ],
+        cancelToken: cancelToken,
+      );
+      result.addAll(parseReadingSuggestions(decoded, batch));
+      onProgress?.call(i + 1, batches.length);
+    }
+    return result;
+  }
+
+  static const String _readingSystemPrompt =
+      '你是日语学习词典编辑。输入 JSON items：每个 item 是一句日语'
+      '（可能来自语音识别）以及本地词典切分出的 tokens（i、text、reading、pos）。'
+      '请结合整句上下文，只返回需要修正的 token：'
+      '1. 对含汉字的 token，如果它在句中的读音不是 reading，给出正确的平假名读音'
+      '（reading 字段）。'
+      '2. 如果某个 token 的汉字写法明显是语音识别的同音误识别，或更合适使用汉字，'
+      '给出建议的完整词形（kanji 字段）。'
+      '不要修改 token 数量和顺序。不要给助词、助动词、标点提出汉字建议；'
+      '不要仅仅因为能写成汉字就修改，只在有把握且影响理解时建议。'
+      '不要翻译，不要解释。reading 只能使用平假名（可以包含长音符），'
+      '助词等假名词保持原样，不要把「は」写成「わ」。'
+      'kanji 建议只替换该 token，不要包含相邻 token。'
+      '只输出 JSON：'
+      '{"items":[{"id":0,"tokens":[{"i":0,"reading":"きょう","kanji":"今日"}]}]}。'
+      '没有需要修改的 token 时，该 item 返回空 tokens。';
+
+  /// Parses and validates [suggestReadings] output.
+  static Map<int, JapaneseReadingSuggestion> parseReadingSuggestions(
+    Object? decoded,
+    List<JapaneseReadingInput> inputs,
+  ) {
+    final byId = {for (final input in inputs) input.id: input};
+    final rawItems = decoded is Map ? decoded['items'] : decoded;
+    if (rawItems is! List) {
+      throw const JapaneseDeepSeekException('DeepSeek 读音分析结果格式不正确');
+    }
+    final result = <int, JapaneseReadingSuggestion>{};
+    for (final rawItem in rawItems) {
+      if (rawItem is! Map) continue;
+      final rawId = rawItem['id'];
+      final id = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+      final input = id == null ? null : byId[id];
+      if (id == null || input == null) continue;
+      final rawTokens = rawItem['tokens'];
+      if (rawTokens is! List) continue;
+      final readings = <int, String>{};
+      final kanji = <int, String>{};
+      for (final rawToken in rawTokens) {
+        if (rawToken is! Map) continue;
+        final rawIndex = rawToken['i'] ?? rawToken['id'];
+        final index = rawIndex is int
+            ? rawIndex
+            : int.tryParse(rawIndex?.toString() ?? '');
+        if (index == null || index < 0 || index >= input.tokens.length) {
+          continue;
+        }
+        final reading =
+            (rawToken['reading'] ?? rawToken['kana'])?.toString().trim() ?? '';
+        if (reading.isNotEmpty) readings[index] = reading;
+        final suggested =
+            (rawToken['kanji'] ?? rawToken['surface'] ?? rawToken['text'])
+                ?.toString()
+                .trim() ??
+            '';
+        if (suggested.isNotEmpty) kanji[index] = suggested;
+      }
+      if (readings.isNotEmpty || kanji.isNotEmpty) {
+        result[id] = JapaneseReadingSuggestion(
+          readings: readings,
+          kanji: kanji,
+        );
+      }
+    }
+    return result;
+  }
+
+  List<List<JapaneseReadingInput>> _buildReadingBatches(
+    List<JapaneseReadingInput> lines,
+  ) {
+    const maxItems = 6;
+    const maxChars = 5000;
+    final batches = <List<JapaneseReadingInput>>[];
+    var current = <JapaneseReadingInput>[];
+    var currentChars = 0;
+    for (final line in lines) {
+      final length = jsonEncode(line.toJson()).length;
+      if (current.isNotEmpty &&
+          (current.length >= maxItems || currentChars + length > maxChars)) {
+        batches.add(current);
+        current = [];
+        currentChars = 0;
+      }
+      current.add(line);
+      currentChars += length;
+    }
+    if (current.isNotEmpty) batches.add(current);
+    return batches;
+  }
+
   /// Parses and validates a grouping produced by [group].
   static List<List<int>>? parseGroups(Object? decoded, int itemCount) {
     if (itemCount < 0) return null;

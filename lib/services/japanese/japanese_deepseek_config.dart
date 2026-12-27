@@ -17,6 +17,7 @@ class JapaneseDeepSeekConfig {
   static const String promptVersion = 'deepseek-ja-v1';
   static const String segmentationPromptVersion = 'deepseek-ja-segment-v3';
   static const String groupingPromptVersion = 'deepseek-ja-group-v1';
+  static const String readingPromptVersion = 'deepseek-ja-reading-v1';
 
   final String baseUrl;
   final String model;

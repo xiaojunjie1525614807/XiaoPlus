@@ -3,6 +3,7 @@ import 'package:PiliPlus/services/japanese/japanese_asr_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_ai_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_cache_inspector.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_grouping_cache.dart';
+import 'package:PiliPlus/services/japanese/japanese_study_reading_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_segmentation_cache.dart';
 import 'package:PiliPlus/services/japanese/japanese_study_timeline.dart';
 
@@ -80,6 +81,7 @@ abstract final class JapaneseStudyCacheCleaner {
     count += await JapaneseStudySegmentationCache.deleteForVideo(videoKey);
     count += await JapaneseStudyGroupingCache.deleteForVideo(videoKey);
     count += await JapaneseStudyAiCache.deleteForVideo(videoKey);
+    count += await JapaneseStudyReadingCache.deleteForVideo(videoKey);
 
     // Backfill deletion for caches written before video tags were added.
     for (final key in segmentationKeys) {

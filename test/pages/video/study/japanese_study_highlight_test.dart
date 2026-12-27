@@ -57,4 +57,40 @@ void main() {
     expect(tokenText('今日').style?.fontWeight, FontWeight.w500);
     expect(tokenText('は').style?.fontWeight, FontWeight.w700);
   });
+
+  testWidgets('shows a kanji suggestion without replacing the word', (
+    tester,
+  ) async {
+    final line = JapaneseStudyLine(
+      start: Duration.zero,
+      end: const Duration(seconds: 1),
+      text: 'こと',
+      tokens: [
+        _token('こと', 'こと', '名詞').copyWith(suggestedSurface: '事'),
+      ],
+    );
+    Widget build({required bool showSuggestions}) {
+      return MaterialApp(
+        home: Scaffold(
+          body: JapaneseStudyLineView(
+            line: line,
+            highlighted: false,
+            showFurigana: false,
+            showRomaji: false,
+            showPosColors: false,
+            showTranslation: false,
+            showSuggestions: showSuggestions,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(build(showSuggestions: true));
+    expect(find.text('こと'), findsOneWidget);
+    expect(find.textContaining('こと → 事'), findsOneWidget);
+
+    await tester.pumpWidget(build(showSuggestions: false));
+    expect(find.text('こと'), findsOneWidget);
+    expect(find.textContaining('AI 汉字建议'), findsNothing);
+  });
 }
