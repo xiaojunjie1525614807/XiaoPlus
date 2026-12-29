@@ -814,14 +814,43 @@ class JapaneseStudyController extends GetxController {
       );
     }
     if (inputs.isEmpty) return null;
+    final videoKey = _asrBaseCacheKey;
 
     final cacheKey = JapaneseStudyReadingCache.cacheKey(
       lines: inputs,
       model: config.model,
     );
-    final cached = await JapaneseStudyReadingCache.load(cacheKey);
+    final cached = await JapaneseStudyReadingCache.loadForLines(
+      lines: inputs,
+      model: config.model,
+    );
     if (!_isCurrent(runId)) return null;
-    if (cached != null) return cached;
+    if (cached != null && cached.processedIds == null) {
+      // Completed caches written before per-batch checkpoints. Copy them to
+      // the stable content key so future entries find them immediately.
+      try {
+        await JapaneseStudyReadingCache.save(
+          key: cacheKey,
+          model: config.model,
+          suggestions: cached.suggestions,
+          processedIds: {for (final input in inputs) input.id},
+          videoKey: videoKey,
+        );
+      } catch (_) {
+        // A failed migration must not stop us from using the cached result.
+      }
+      return cached.suggestions;
+    }
+
+    final suggestions = Map<int, JapaneseReadingSuggestion>.from(
+      cached?.suggestions ?? const {},
+    );
+    final processedIds = <int>{...?cached?.processedIds};
+    final missing = [
+      for (final input in inputs)
+        if (!processedIds.contains(input.id)) input,
+    ];
+    if (missing.isEmpty) return suggestions;
 
     final token = CancelToken();
     _translationCancelToken = token;
@@ -829,26 +858,31 @@ class JapaneseStudyController extends GetxController {
       status.value = '正在用 DeepSeek 按上下文核对读音和汉字…';
     }
     try {
-      final suggestions = await JapaneseDeepSeekClient(config).suggestReadings(
-        inputs,
+      await JapaneseDeepSeekClient(config).suggestReadings(
+        missing,
         cancelToken: token,
         onProgress: (done, total) {
           if (_isCurrent(runId)) {
             status.value = '正在用 DeepSeek 按上下文核对读音和汉字（$done/$total）…';
           }
         },
+        onBatch: (batch, batchSuggestions) async {
+          suggestions.addAll(batchSuggestions);
+          processedIds.addAll(batch.map((line) => line.id));
+          try {
+            await JapaneseStudyReadingCache.save(
+              key: cacheKey,
+              model: config.model,
+              suggestions: suggestions,
+              processedIds: processedIds,
+              videoKey: videoKey,
+            );
+          } catch (_) {
+            // A failed checkpoint must not discard completed batches.
+          }
+        },
       );
       if (!_isCurrent(runId)) return null;
-      try {
-        await JapaneseStudyReadingCache.save(
-          key: cacheKey,
-          model: config.model,
-          suggestions: suggestions,
-          videoKey: _asrBaseCacheKey,
-        );
-      } catch (_) {
-        // A cache write failure must not discard successful suggestions.
-      }
       return suggestions;
     } on JapaneseDeepSeekCancelled {
       if (token.isCancelled || !_isCurrent(runId)) {

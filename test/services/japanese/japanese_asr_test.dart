@@ -22,6 +22,7 @@ import 'package:PiliPlus/services/japanese/qwen_asr_client.dart';
 import 'package:dio/dio.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 Future<HttpServer> _startDeepSeekServer(String content) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -401,48 +402,60 @@ void main() {
         await request.response.close();
       });
 
+      final batches = <List<int>>[];
+      final batchResults = <Map<int, JapaneseReadingSuggestion>>[];
       final result =
           await JapaneseDeepSeekClient(
             config('http://127.0.0.1:${server.port}'),
             dio: Dio(),
-          ).suggestReadings([
-            const JapaneseReadingInput(
-              id: 0,
-              text: '今日は',
-              tokens: [
-                JapaneseReadingTokenInput(
-                  index: 0,
-                  text: '今日',
-                  reading: 'こんにち',
-                  partOfSpeech: '名詞',
-                ),
-                JapaneseReadingTokenInput(
-                  index: 1,
-                  text: 'は',
-                  reading: 'は',
-                  partOfSpeech: '助詞',
-                ),
-              ],
-            ),
-            const JapaneseReadingInput(
-              id: 1,
-              text: '世界',
-              tokens: [
-                JapaneseReadingTokenInput(
-                  index: 0,
-                  text: '世界',
-                  reading: 'せかい',
-                  partOfSpeech: '名詞',
-                ),
-              ],
-            ),
-          ]);
+          ).suggestReadings(
+            [
+              const JapaneseReadingInput(
+                id: 0,
+                text: '今日は',
+                tokens: [
+                  JapaneseReadingTokenInput(
+                    index: 0,
+                    text: '今日',
+                    reading: 'こんにち',
+                    partOfSpeech: '名詞',
+                  ),
+                  JapaneseReadingTokenInput(
+                    index: 1,
+                    text: 'は',
+                    reading: 'は',
+                    partOfSpeech: '助詞',
+                  ),
+                ],
+              ),
+              const JapaneseReadingInput(
+                id: 1,
+                text: '世界',
+                tokens: [
+                  JapaneseReadingTokenInput(
+                    index: 0,
+                    text: '世界',
+                    reading: 'せかい',
+                    partOfSpeech: '名詞',
+                  ),
+                ],
+              ),
+            ],
+            onBatch: (batch, suggestions) async {
+              batches.add([for (final line in batch) line.id]);
+              batchResults.add(suggestions);
+            },
+          );
 
       expect(result[0]?.readings[0], 'きょう');
       expect(result[0]?.kanji[0], '今日');
       expect(result[0]?.readings[1], 'わ');
       expect(result[0]?.readings.containsKey(99), isFalse);
       expect(result.containsKey(1), isFalse);
+      expect(batches, [
+        [0, 1],
+      ]);
+      expect(batchResults.single[0]?.readings[0], 'きょう');
       final messages = requestBody?['messages'] as List<dynamic>;
       final system =
           (messages.first as Map<String, dynamic>)['content'] as String;
@@ -1085,12 +1098,187 @@ void main() {
             kanji: {0: '今日'},
           ),
         },
+        processedIds: const {0},
         videoKey: 'BV1test_1',
       );
       final readingLoaded = await JapaneseStudyReadingCache.load(readingKey);
-      expect(readingLoaded?[0]?.readings[0], 'きょう');
-      expect(readingLoaded?[0]?.kanji[0], '今日');
+      expect(readingLoaded?.suggestions[0]?.readings[0], 'きょう');
+      expect(readingLoaded?.suggestions[0]?.kanji[0], '今日');
+      expect(readingLoaded?.processedIds, {0});
       expect(await JapaneseStudyReadingCache.clearAll(), 1);
+    });
+
+    test('reading cache key ignores dictionary readings and POS', () {
+      const base = JapaneseReadingInput(
+        id: 0,
+        text: '今日は',
+        tokens: [
+          JapaneseReadingTokenInput(
+            index: 0,
+            text: '今日',
+            reading: 'こんにち',
+            partOfSpeech: '名詞',
+          ),
+          JapaneseReadingTokenInput(
+            index: 1,
+            text: 'は',
+            reading: 'は',
+            partOfSpeech: '助詞',
+          ),
+        ],
+      );
+      const variant = JapaneseReadingInput(
+        id: 0,
+        text: '今日は',
+        tokens: [
+          JapaneseReadingTokenInput(
+            index: 0,
+            text: '今日',
+            reading: 'きょう',
+            partOfSpeech: '名詞',
+          ),
+          JapaneseReadingTokenInput(
+            index: 1,
+            text: 'は',
+            reading: 'わ',
+            partOfSpeech: '助詞',
+          ),
+        ],
+      );
+      expect(
+        JapaneseStudyReadingCache.cacheKey(
+          lines: const [base],
+          model: 'deepseek-chat',
+        ),
+        JapaneseStudyReadingCache.cacheKey(
+          lines: const [variant],
+          model: 'deepseek-chat',
+        ),
+      );
+      expect(
+        JapaneseStudyReadingCache.legacyCacheKey(
+          lines: const [base],
+          model: 'deepseek-chat',
+        ),
+        isNot(
+          JapaneseStudyReadingCache.legacyCacheKey(
+            lines: const [variant],
+            model: 'deepseek-chat',
+          ),
+        ),
+      );
+    });
+
+    test('reading cache checkpoints progress per batch', () async {
+      const first = JapaneseReadingInput(
+        id: 0,
+        text: '今日は',
+        tokens: [
+          JapaneseReadingTokenInput(
+            index: 0,
+            text: '今日',
+            reading: 'こんにち',
+            partOfSpeech: '名詞',
+          ),
+        ],
+      );
+      const second = JapaneseReadingInput(
+        id: 1,
+        text: '晴れです',
+        tokens: [
+          JapaneseReadingTokenInput(
+            index: 0,
+            text: '晴れ',
+            reading: 'はれ',
+            partOfSpeech: '名詞',
+          ),
+        ],
+      );
+      final key = JapaneseStudyReadingCache.cacheKey(
+        lines: const [first, second],
+        model: 'deepseek-chat',
+      );
+      await JapaneseStudyReadingCache.save(
+        key: key,
+        model: 'deepseek-chat',
+        suggestions: const {
+          0: JapaneseReadingSuggestion(readings: {0: 'きょう'}),
+        },
+        processedIds: const {0},
+      );
+      var loaded = await JapaneseStudyReadingCache.load(key);
+      expect(loaded?.processedIds, {0});
+      expect(loaded?.suggestions[0]?.readings[0], 'きょう');
+      expect(loaded?.suggestions.containsKey(1), isFalse);
+
+      await JapaneseStudyReadingCache.save(
+        key: key,
+        model: 'deepseek-chat',
+        suggestions: const {
+          0: JapaneseReadingSuggestion(readings: {0: 'きょう'}),
+        },
+        processedIds: const {0, 1},
+      );
+      loaded = await JapaneseStudyReadingCache.load(key);
+      expect(loaded?.processedIds, {0, 1});
+      expect(loaded?.suggestions[0]?.readings[0], 'きょう');
+      expect(loaded?.suggestions.containsKey(1), isFalse);
+      await JapaneseStudyReadingCache.deleteByKey(key);
+    });
+
+    test('reading cache reads completed legacy entries', () async {
+      const input = JapaneseReadingInput(
+        id: 0,
+        text: '今日は',
+        tokens: [
+          JapaneseReadingTokenInput(
+            index: 0,
+            text: '今日',
+            reading: 'こんにち',
+            partOfSpeech: '名詞',
+          ),
+        ],
+      );
+      final legacyKey = JapaneseStudyReadingCache.legacyCacheKey(
+        lines: const [input],
+        model: 'deepseek-chat',
+      );
+      final file = File(
+        p.join(
+          cacheDir.path,
+          'japanese_study',
+          'readings',
+          '$legacyKey.json',
+        ),
+      );
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(
+        jsonEncode({
+          'version': 1,
+          'promptVersion': JapaneseDeepSeekConfig.readingPromptVersion,
+          'model': 'deepseek-chat',
+          'videoKey': 'BV1legacy_1',
+          'items': [
+            {
+              'id': 0,
+              'tokens': [
+                {'i': 0, 'reading': 'きょう'},
+              ],
+            },
+          ],
+        }),
+      );
+      addTearDown(() {
+        if (file.existsSync()) file.deleteSync();
+      });
+
+      final loaded = await JapaneseStudyReadingCache.loadForLines(
+        lines: const [input],
+        model: 'deepseek-chat',
+      );
+      expect(loaded, isNotNull);
+      expect(loaded!.processedIds, isNull);
+      expect(loaded.suggestions[0]?.readings[0], 'きょう');
     });
   });
 
@@ -1288,6 +1476,7 @@ void main() {
         suggestions: const {
           0: JapaneseReadingSuggestion(readings: {0: 'きょう'}),
         },
+        processedIds: const {0},
         videoKey: targetKey,
       );
       const otherReadingInput = JapaneseReadingInput(
@@ -1312,6 +1501,7 @@ void main() {
         suggestions: const {
           0: JapaneseReadingSuggestion(readings: {0: 'あした'}),
         },
+        processedIds: const {0},
         videoKey: otherKey,
       );
 

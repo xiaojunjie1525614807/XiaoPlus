@@ -4,6 +4,11 @@ import 'package:PiliPlus/services/japanese/japanese_deepseek_config.dart';
 import 'package:PiliPlus/services/japanese/japanese_deepseek_models.dart';
 import 'package:dio/dio.dart';
 
+typedef JapaneseReadingBatchCallback = Future<void> Function(
+  List<JapaneseReadingInput> batch,
+  Map<int, JapaneseReadingSuggestion> suggestions,
+);
+
 /// Calls DeepSeek's OpenAI-compatible chat completions API for translation and
 /// short grammar explanations.
 class JapaneseDeepSeekClient {
@@ -132,6 +137,7 @@ class JapaneseDeepSeekClient {
     List<JapaneseReadingInput> lines, {
     CancelToken? cancelToken,
     void Function(int done, int total)? onProgress,
+    JapaneseReadingBatchCallback? onBatch,
   }) async {
     final inputs = [
       for (final line in lines)
@@ -153,7 +159,11 @@ class JapaneseDeepSeekClient {
         ],
         cancelToken: cancelToken,
       );
-      result.addAll(parseReadingSuggestions(decoded, batch));
+      final batchResult = parseReadingSuggestions(decoded, batch);
+      result.addAll(batchResult);
+      if (onBatch != null) {
+        await onBatch(batch, batchResult);
+      }
       onProgress?.call(i + 1, batches.length);
     }
     return result;
