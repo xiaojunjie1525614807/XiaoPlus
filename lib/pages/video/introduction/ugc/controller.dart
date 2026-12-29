@@ -22,6 +22,7 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/models_new/video/video_detail/staff.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
+import 'package:PiliPlus/models_new/video/video_tag/data.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/pages/video/related/controller.dart';
@@ -83,22 +84,29 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
   Future<void> get filterDataReady => _filterDataCompleter.future;
 
-  /// 详情页标题、UP 主、tag、简介或分P标题命中强制词时拦截。
-  bool get isBlockedByKeyword {
-    final data = videoDetail.value;
-    final tags = videoTags.value;
+  /// 详情页主标题、UP 主、tag 或简介命中强制词时拦截。
+  ///
+  /// 分P和分季小节标题不参与，否则「中国四国地方」「中日两国语文对比」
+  /// 这类正常的课程小标题会误伤整个视频，且与列表页的过滤范围不一致。
+  static bool shouldBlockVideoDetail({
+    required VideoDetailData data,
+    required List<VideoTagItem>? tags,
+  }) {
     return FilterWords.matchesBuiltInAny([
       data.title,
       data.desc,
       data.owner?.name,
-      if (data.pages != null) ...data.pages!.map((e) => e.part),
       if (data.ugcSeason case final season?) ...[
         season.title,
-        if (season.sections != null) ...season.sections!.map((e) => e.title),
       ],
       if (tags != null) ...tags.map((e) => e.tagName),
     ]);
   }
+
+  bool get isBlockedByKeyword => shouldBlockVideoDetail(
+    data: videoDetail.value,
+    tags: videoTags.value,
+  );
 
   @override
   bool get hasEpisodes {
