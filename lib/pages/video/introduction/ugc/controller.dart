@@ -88,25 +88,34 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   ///
   /// 分P和分季小节标题不参与，否则「中国四国地方」「中日两国语文对比」
   /// 这类正常的课程小标题会误伤整个视频，且与列表页的过滤范围不一致。
+  static List<FilterWordHit> keywordFilterHits({
+    required VideoDetailData data,
+    required List<VideoTagItem>? tags,
+  }) {
+    return FilterWords.findBuiltInHits([
+      (field: '标题', text: data.title),
+      (field: '简介', text: data.desc),
+      (field: 'UP 主', text: data.owner?.name),
+      if (data.ugcSeason case final season?)
+        (field: '系列标题', text: season.title),
+      for (final tag in tags ?? const <VideoTagItem>[])
+        (field: '标签', text: tag.tagName),
+    ]);
+  }
+
   static bool shouldBlockVideoDetail({
     required VideoDetailData data,
     required List<VideoTagItem>? tags,
   }) {
-    return FilterWords.matchesBuiltInAny([
-      data.title,
-      data.desc,
-      data.owner?.name,
-      if (data.ugcSeason case final season?) ...[
-        season.title,
-      ],
-      if (tags != null) ...tags.map((e) => e.tagName),
-    ]);
+    return keywordFilterHits(data: data, tags: tags).isNotEmpty;
   }
 
-  bool get isBlockedByKeyword => shouldBlockVideoDetail(
+  List<FilterWordHit> get keywordMatches => keywordFilterHits(
     data: videoDetail.value,
     tags: videoTags.value,
   );
+
+  bool get isBlockedByKeyword => keywordMatches.isNotEmpty;
 
   @override
   bool get hasEpisodes {

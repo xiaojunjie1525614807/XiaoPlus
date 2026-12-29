@@ -89,5 +89,23 @@ void main() {
       expect(FilterWords.matchesBuiltInAny([null, '', '正常']), isFalse);
       expect(FilterWords.matchesBuiltIn('汉J'), isTrue);
     });
+
+    test('reports the matched word, fields and context', () {
+      final hits = FilterWords.findBuiltInHits([
+        (field: '标题', text: '普通标题'),
+        (
+          field: '简介',
+          text: '这套日本地理教学讲到中国四国地方，\n也提到中国。',
+        ),
+        (field: '标签', text: '老'),
+      ]);
+
+      expect(
+        hits.map((hit) => '${hit.field}:${hit.word}').toList(),
+        ['简介:中国', '标签:老'],
+      );
+      expect(hits.first.snippet, contains('中国四国地方'));
+      expect(hits.first.snippet, isNot(contains('\n')));
+    });
   });
 }

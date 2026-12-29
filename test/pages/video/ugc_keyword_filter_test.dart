@@ -44,6 +44,12 @@ void main() {
     );
 
     data.title = '中国四国地方';
+    final titleHits = UgcIntroController.keywordFilterHits(
+      data: data,
+      tags: const [],
+    );
+    expect(titleHits.single.field, '标题');
+    expect(titleHits.single.word, '中国');
     expect(
       UgcIntroController.shouldBlockVideoDetail(data: data, tags: const []),
       isTrue,
@@ -57,5 +63,28 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test('reports the field where each forced word matched', () {
+    final data = VideoDetailData()
+      ..title = '普通标题'
+      ..desc = '简介提到中国四国地方'
+      ..owner = Owner(name: '日语老师')
+      ..ugcSeason = UgcSeason(title: '中日系列');
+
+    final hits = UgcIntroController.keywordFilterHits(
+      data: data,
+      tags: [
+        VideoTagItem(tagName: '华语'),
+        VideoTagItem(tagName: '日语'),
+      ],
+    );
+    final byField = {for (final hit in hits) hit.field: hit.word};
+
+    expect(byField['简介'], '中国');
+    expect(byField['UP 主'], '老');
+    expect(byField['系列标题'], '中日');
+    expect(byField['标签'], '华');
+    expect(byField.containsKey('标题'), isFalse);
   });
 }

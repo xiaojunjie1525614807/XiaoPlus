@@ -47,6 +47,7 @@ import 'package:PiliPlus/pages/video/view_point/view.dart';
 import 'package:PiliPlus/pages/video/study/widgets/japanese_study_panel.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/intro_layout.dart';
+import 'package:PiliPlus/pages/video/widgets/keyword_filter_details.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/pages/video/widgets/player_menu_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_overlay_layout.dart';
@@ -69,6 +70,7 @@ import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -214,7 +216,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     if (!mounted) return;
     if (ugcIntroController.isBlockedByKeyword) {
-      _blockByFilter('该视频已被关键词过滤');
+      _blockByFilter(
+        '该视频已被关键词过滤',
+        keywordHits: ugcIntroController.keywordMatches,
+      );
       return;
     }
     var isBlue = false;
@@ -237,13 +242,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
   }
 
-  void _blockByFilter(String message) {
+  void _blockByFilter(
+    String message, {
+    List<FilterWordHit> keywordHits = const [],
+  }) {
     setState(() {
       _filterPending = false;
       _filterBlocked = true;
       _filterMessage = message;
     });
     SmartDialog.showToast(message);
+    if (keywordHits.isNotEmpty) {
+      showKeywordFilterDetails(keywordHits);
+    }
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).maybePop();
     }

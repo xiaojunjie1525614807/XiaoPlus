@@ -6,6 +6,34 @@ abstract final class FilterWords {
       '中国|辱|美国|港|塌|台|臺|老|争议|右|扒|瓜|中美|中日|中韩|两岸|RH|rh|ru|华|底线|翻车|爱国|盘|旭|军|鬼子|汉奸|汉j|汉jian|爆|歧视|言论';
 
   static final RegExp builtInRegExp = RegExp(builtIn, caseSensitive: false);
+  static final RegExp _whitespace = RegExp(r'\s+');
+
+  /// One built-in keyword hit and the field where it was found.
+  static List<FilterWordHit> findBuiltInHits(
+    Iterable<({String field, String? text})> fields,
+  ) {
+    final hits = <FilterWordHit>[];
+    final seen = <String>{};
+    for (final field in fields) {
+      final raw = field.text;
+      if (raw == null || raw.isEmpty) continue;
+      final text = raw.replaceAll(_whitespace, ' ').trim();
+      if (text.isEmpty) continue;
+      for (final match in builtInRegExp.allMatches(text)) {
+        final word = match.group(0);
+        if (word == null || word.isEmpty) continue;
+        if (!seen.add('${field.field}\u0000$word')) continue;
+        hits.add(
+          FilterWordHit(
+            field: field.field,
+            word: word,
+            snippet: _snippet(text, match.start, match.end),
+          ),
+        );
+      }
+    }
+    return hits;
+  }
 
   /// 内置强制词是否命中任意输入文本。
   static bool matchesBuiltIn(String? text) =>
@@ -16,6 +44,15 @@ abstract final class FilterWords {
       if (matchesBuiltIn(text)) return true;
     }
     return false;
+  }
+
+  static String _snippet(String text, int start, int end) {
+    const radius = 18;
+    final from = start > radius ? start - radius : 0;
+    final to = end + radius < text.length ? end + radius : text.length;
+    return '${from > 0 ? '…' : ''}'
+        '${text.substring(from, to)}'
+        '${to < text.length ? '…' : ''}';
   }
 
   static RegExp compile(String source, {bool caseSensitive = false}) {
@@ -30,4 +67,21 @@ abstract final class FilterWords {
       return RegExp(builtIn, caseSensitive: caseSensitive);
     }
   }
+}
+
+class FilterWordHit {
+  const FilterWordHit({
+    required this.field,
+    required this.word,
+    required this.snippet,
+  });
+
+  /// Human-readable field name such as 标题 or 标签.
+  final String field;
+
+  /// The part that matched a built-in keyword.
+  final String word;
+
+  /// A short context excerpt containing [word].
+  final String snippet;
 }
