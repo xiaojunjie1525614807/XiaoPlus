@@ -2,7 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models_new/live/live_follow/item.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +18,14 @@ class LiveCardVFollow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (FilterWords.matchesBuiltInAny([liveItem.title, liveItem.uname])) {
+    if (FilterAudit.matchesBuiltIn(
+      source: '关注直播',
+      title: liveItem.title ?? '',
+      fields: [
+        (field: '标题', text: liveItem.title),
+        (field: 'UP 主', text: liveItem.uname),
+      ],
+    )) {
       return const SizedBox.shrink();
     }
     void onLongPress() => imageSaveDialog(

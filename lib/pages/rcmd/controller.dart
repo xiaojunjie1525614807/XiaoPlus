@@ -5,6 +5,7 @@ import 'package:PiliPlus/pages/common/common_controller.dart'
     show RefreshImplMixin;
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 class RcmdController extends CommonListController with RefreshImplMixin {
@@ -29,14 +30,25 @@ class RcmdController extends CommonListController with RefreshImplMixin {
   @override
   Future<LoadingState> customGetData() {
     return switch (rcmdSource) {
-      RcmdSource.app => VideoHttp.rcmdVideoListApp(freshIdx: page),
+      RcmdSource.app => VideoHttp.rcmdVideoListApp(
+        freshIdx: page,
+        onKeywordFiltered: (item) =>
+            FilterAudit.record(source: '首页推荐', item: item),
+      ),
       // 桌面端：与官方 Windows 客户端一致，每次请求 30 条
       RcmdSource.desktop => VideoHttp.rcmdVideoList(
         freshIdx: page,
         ps: 30,
         desktop: true,
+        onKeywordFiltered: (item) =>
+            FilterAudit.record(source: '首页推荐', item: item),
       ),
-      RcmdSource.web => VideoHttp.rcmdVideoList(freshIdx: page, ps: 20),
+      RcmdSource.web => VideoHttp.rcmdVideoList(
+        freshIdx: page,
+        ps: 20,
+        onKeywordFiltered: (item) =>
+            FilterAudit.record(source: '首页推荐', item: item),
+      ),
     };
   }
 

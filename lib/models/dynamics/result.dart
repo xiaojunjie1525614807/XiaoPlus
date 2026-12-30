@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/model_avatar.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/watched_show.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/parse_bool.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
@@ -44,6 +45,28 @@ class DynamicsDataModel {
     return title ?? '';
   }
 
+  static List<({String field, String? text})> _getMatchFields(
+    DynamicItemModel item, {
+    String prefix = '',
+  }) {
+    final modules = item.modules;
+    final moduleDynamic = modules.moduleDynamic;
+    final opus = moduleDynamic?.major?.opus;
+    String label(String name) => prefix.isEmpty ? name : '$prefix$name';
+    return [
+      (field: label('标题'), text: opus?.title),
+      (field: label('正文'), text: opus?.summary?.text),
+      (field: label('正文'), text: moduleDynamic?.desc?.text),
+      (field: label('视频标题'), text: _getArcTitle(moduleDynamic?.major)),
+      (field: label('UP 主'), text: modules.moduleAuthor?.name),
+      (field: label('标签'), text: modules.moduleTag?.text),
+      (
+        field: label('扩展信息'),
+        text: modules.moduleExtend?.map((e) => e.text ?? '').join(),
+      ),
+    ];
+  }
+
   static RegExp banWordForDyn = FilterWords.compile(Pref.banWordForDyn);
   static bool enableFilter = banWordForDyn.pattern.isNotEmpty;
 
@@ -71,12 +94,27 @@ class DynamicsDataModel {
           continue;
         }
         if (enableFilter) {
-          if (item.orig case final orig?) {
-            if (banWordForDyn.hasMatch(_getMatchText(orig))) {
-              continue;
+          final orig = item.orig;
+          final blocked =
+              (orig != null && banWordForDyn.hasMatch(_getMatchText(orig))) ||
+              banWordForDyn.hasMatch(_getMatchText(item));
+          if (blocked) {
+            final hits = FilterWords.findHits(banWordForDyn, [
+              if (orig != null) ..._getMatchFields(orig, prefix: '转发·'),
+              ..._getMatchFields(item),
+            ]);
+            if (hits.isNotEmpty) {
+              final title = _getMatchText(item);
+              FilterAudit.record(
+                source: '动态',
+                item: FilteredItemDetail(
+                  title: title.isNotEmpty
+                      ? title
+                      : (orig == null ? '' : _getMatchText(orig)),
+                  hits: hits,
+                ),
+              );
             }
-          }
-          if (banWordForDyn.hasMatch(_getMatchText(item))) {
             continue;
           }
         }

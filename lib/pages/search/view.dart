@@ -14,7 +14,7 @@ import 'package:PiliPlus/pages/search/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/hot_keyword.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/em.dart' show Em;
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -420,9 +420,17 @@ class _SearchPageState extends State<SearchPage> {
       localFileName: () => 'search',
       onExport: () => jsonEncode(_searchController.historyList),
       onImport: (json) {
-        final list = List<String>.from(
-          json,
-        ).where((e) => !FilterWords.matchesBuiltIn(e)).toList();
+        final list = <String>[];
+        for (final word in List<String>.from(json)) {
+          if (FilterAudit.matchesBuiltIn(
+            source: '搜索历史',
+            title: word,
+            fields: [(field: '历史词', text: word)],
+          )) {
+            continue;
+          }
+          list.add(word);
+        }
         _searchController.historyList.value = list;
         GStorage.historyWord.put('cacheList', list);
       },

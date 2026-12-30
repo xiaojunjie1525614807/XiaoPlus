@@ -30,6 +30,7 @@ import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
@@ -61,6 +62,7 @@ abstract final class VideoHttp {
     required int ps,
     required int freshIdx,
     bool desktop = false,
+    void Function(FilteredItemDetail)? onKeywordFiltered,
   }) async {
     final Map<String, Object> params;
     if (desktop) {
@@ -97,7 +99,10 @@ abstract final class VideoHttp {
         //过滤掉live与ad，以及拉黑用户
         if (_filterWebRcmd(i)) continue;
         final videoItem = RcmdVideoItemModel.fromJson(i);
-        if (!RecommendFilter.filterWithExempt(videoItem)) {
+        if (!RecommendFilter.filterWithExempt(
+          videoItem,
+          onKeywordFiltered: onKeywordFiltered,
+        )) {
           list.add(videoItem);
         }
       }
@@ -129,10 +134,15 @@ abstract final class VideoHttp {
         GlobalData().blackMids.contains(i['args']['up_id'])) {
       return true;
     }
-    if (enableFilter &&
-        i['args']?['tname'] != null &&
-        zoneRegExp.hasMatch(i['args']['tname'])) {
-      return true;
+    if (enableFilter && i['args']?['tname'] != null) {
+      return FilterAudit.matchesPattern(
+        source: '首页推荐',
+        title: i['title']?.toString() ?? '',
+        regExp: zoneRegExp,
+        fields: [
+          (field: '分区', text: i['args']['tname'].toString()),
+        ],
+      );
     }
     return false;
   }
@@ -140,6 +150,7 @@ abstract final class VideoHttp {
   // 添加额外的loginState变量模拟未登录状态
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
+    void Function(FilteredItemDetail)? onKeywordFiltered,
   }) async {
     final params = {
       'build': 8430300,
@@ -195,7 +206,10 @@ abstract final class VideoHttp {
         // 屏蔽推广和拉黑用户
         if (_filterAppRcmd(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
-        if (!RecommendFilter.filterWithExempt(videoItem)) {
+        if (!RecommendFilter.filterWithExempt(
+          videoItem,
+          onKeywordFiltered: onKeywordFiltered,
+        )) {
           list.add(videoItem);
         }
       }
@@ -209,13 +223,29 @@ abstract final class VideoHttp {
 
   static bool _filterHotAndRank(dynamic i) {
     if (GlobalData().blackMids.contains(i['owner']['mid'])) return false;
-    if (RecommendFilter.filterText(i['title'])) return false;
-    if (RecommendFilter.filterText(i['owner']?['name'])) return false;
+    final title = i['title']?.toString() ?? '';
+    if (RecommendFilter.enableFilter &&
+        FilterAudit.matchesPattern(
+          source: '热门/榜单',
+          title: title,
+          regExp: RecommendFilter.rcmdRegExp,
+          fields: [
+            (field: '标题', text: title),
+            (field: 'UP 主', text: i['owner']?['name']?.toString()),
+          ],
+        )) {
+      return false;
+    }
     if (RecommendFilter.filterLikeRatio(i['stat']['like'], i['stat']['view'])) {
       return false;
     }
-    if (enableFilter && i['tname'] != null && zoneRegExp.hasMatch(i['tname'])) {
-      return false;
+    if (enableFilter && i['tname'] != null) {
+      return !FilterAudit.matchesPattern(
+        source: '热门/榜单',
+        title: title,
+        regExp: zoneRegExp,
+        fields: [(field: '分区', text: i['tname'].toString())],
+      );
     }
     return true;
   }
@@ -417,18 +447,32 @@ abstract final class VideoHttp {
       queryParameters: {'bvid': bvid},
     );
     if (res.data['code'] == 0) {
-      final items = (res.data['data'] as List?)
+      final rawItems = (res.data['data'] as List?)
           // 只检查接口返回的前 5 条，第 6 条起完全不处理、不展示。
-          ?.take(5)
-          .map((i) => HotVideoItemModel.fromJson(i))
-          .where((i) => !GlobalData().blackMids.contains(i.owner.mid))
-          .where(
-            (i) =>
-                !RecommendFilter.filterKeyword(i) &&
-                !(RecommendFilter.applyFilterToRelatedVideos &&
-                    RecommendFilter.filterMetrics(i)),
-          )
-          .toList();
+          ?.take(5);
+      List<HotVideoItemModel>? items;
+      if (rawItems != null) {
+        items = <HotVideoItemModel>[];
+        for (final rawItem in rawItems) {
+          final item = HotVideoItemModel.fromJson(rawItem);
+          if (GlobalData().blackMids.contains(item.owner.mid)) continue;
+          if (RecommendFilter.filterKeyword(item)) {
+            final hits = RecommendFilter.keywordHits(item);
+            if (hits.isNotEmpty) {
+              FilterAudit.record(
+                source: '相关推荐',
+                item: FilteredItemDetail(title: item.title, hits: hits),
+              );
+            }
+            continue;
+          }
+          if (RecommendFilter.applyFilterToRelatedVideos &&
+              RecommendFilter.filterMetrics(item)) {
+            continue;
+          }
+          items.add(item);
+        }
+      }
       var list = items == null
           ? null
           : await OfficialVerifyFilter.filterList(
@@ -439,7 +483,17 @@ abstract final class VideoHttp {
         return const Success(null);
       }
       await _loadRelatedTags(list);
-      list = list.where((i) => !RecommendFilter.filterKeyword(i)).toList();
+      list = list.where((item) {
+        if (!RecommendFilter.filterKeyword(item)) return true;
+        final hits = RecommendFilter.keywordHits(item);
+        if (hits.isNotEmpty) {
+          FilterAudit.record(
+            source: '相关推荐',
+            item: FilteredItemDetail(title: item.title, hits: hits),
+          );
+        }
+        return false;
+      }).toList();
       return Success(list);
     } else {
       return Error(res.data['message']);

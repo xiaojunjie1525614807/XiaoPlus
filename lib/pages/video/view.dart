@@ -253,6 +253,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     });
     SmartDialog.showToast(message);
     if (keywordHits.isNotEmpty) {
+      SmartDialog.dismiss(tag: filterAuditDetailTag);
       showKeywordFilterDetails(keywordHits);
     }
     if (Navigator.of(context).canPop()) {

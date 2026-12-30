@@ -14,6 +14,10 @@ abstract final class SearchFilter {
 
   static void update(RegExp value) => _regExp = value;
 
+  static List<FilterWordHit> keywordHits(
+    Iterable<({String field, String? text})> fields,
+  ) => FilterWords.findHits(regExp, fields);
+
   static bool isBlockedAny(Iterable<String?> texts) {
     if (!enableFilter) return false;
     for (final text in texts) {

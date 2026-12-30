@@ -13,8 +13,10 @@ void main() {
         '美国',
         '港',
         '塌',
-        '台',
-        '臺',
+        '台湾',
+        '台海',
+        '臺灣',
+        '臺海',
         '老',
         '争议',
         '右',
@@ -31,7 +33,8 @@ void main() {
         '底线',
         '翻车',
         '爱国',
-        '盘',
+        '基本盘',
+        '盘盘',
         '旭',
         '军',
         '鬼子',
@@ -57,6 +60,12 @@ void main() {
       expect(regex.hasMatch('美好'), isFalse);
       expect(regex.hasMatch('中国'), isTrue);
       expect(regex.hasMatch('美国'), isTrue);
+      expect(regex.hasMatch('舞台'), isFalse);
+      expect(regex.hasMatch('盘点'), isFalse);
+      expect(regex.hasMatch('台湾'), isTrue);
+      expect(regex.hasMatch('台海'), isTrue);
+      expect(regex.hasMatch('基本盘'), isTrue);
+      expect(regex.hasMatch('盘盘'), isTrue);
     });
 
     test('combines user patterns with the built-in words', () {
@@ -64,14 +73,14 @@ void main() {
 
       expect(regex.hasMatch('这是一条广告'), isTrue);
       expect(regex.hasMatch('普通标题'), isFalse);
-      expect(regex.hasMatch('里面有台字'), isTrue);
+      expect(regex.hasMatch('里面有台湾'), isTrue);
     });
 
     test('keeps the built-in words active when a user regex is invalid', () {
       final regex = FilterWords.compile('(');
 
       expect(regex.hasMatch('普通标题'), isFalse);
-      expect(regex.hasMatch('里面有台字'), isTrue);
+      expect(regex.hasMatch('里面有台湾'), isTrue);
     });
 
     test('remains case-insensitive by default', () {

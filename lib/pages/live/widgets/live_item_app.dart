@@ -6,7 +6,7 @@ import 'package:PiliPlus/models_new/live/live_feed_index/card_data_list_item.dar
 import 'package:PiliPlus/models_new/live/live_feed_index/feedback.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -26,7 +26,14 @@ class LiveCardVApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (FilterWords.matchesBuiltInAny([item.title, item.uname])) {
+    if (FilterAudit.matchesBuiltIn(
+      source: '直播推荐',
+      title: item.title ?? '',
+      fields: [
+        (field: '标题', text: item.title),
+        (field: 'UP 主', text: item.uname),
+      ],
+    )) {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);

@@ -1,8 +1,10 @@
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 const String keywordFilterDetailTag = 'video_keyword_filter_details';
+const String filterAuditDetailTag = 'keyword_filter_audit_details';
 
 /// Shows a floating panel explaining which forced words matched and where.
 void showKeywordFilterDetails(List<FilterWordHit> hits) {
@@ -16,6 +18,21 @@ void showKeywordFilterDetails(List<FilterWordHit> hits) {
     usePenetrate: true,
     clickMaskDismiss: true,
     builder: (context) => KeywordFilterDetails(hits: hits),
+  );
+}
+
+void showFilterAuditDetails() {
+  if (FilterAudit.entries.value.isEmpty) return;
+  if (SmartDialog.checkExist(tag: filterAuditDetailTag)) return;
+  SmartDialog.show(
+    tag: filterAuditDetailTag,
+    keepSingle: true,
+    alignment: Alignment.bottomCenter,
+    animationType: SmartAnimationType.centerFade_otherSlide,
+    usePenetrate: true,
+    clickMaskDismiss: true,
+    onDismiss: FilterAudit.clear,
+    builder: (context) => const FilterAuditDetails(),
   );
 }
 
@@ -110,6 +127,151 @@ class KeywordFilterDetails extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class FilterAuditDetails extends StatelessWidget {
+  const FilterAuditDetails({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ValueListenableBuilder<List<FilterAuditEntry>>(
+      valueListenable: FilterAudit.entries,
+      builder: (context, entries, _) {
+        if (entries.isEmpty) return const SizedBox.shrink();
+        final hitCount = entries.fold<int>(
+          0,
+          (sum, entry) => sum + entry.item.hits.length,
+        );
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            12,
+            0,
+            12,
+            MediaQuery.paddingOf(context).bottom + 14,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
+            child: Material(
+              color: scheme.surfaceContainerHigh,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt_off_outlined,
+                            size: 20,
+                            color: scheme.error,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '关键词过滤详情',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '关闭',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              FilterAudit.clear();
+                              SmartDialog.dismiss(tag: filterAuditDetailTag);
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '已过滤 ${entries.length} 条 · 命中关键词 $hitCount 处',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < entries.length; i++) ...[
+                                if (i > 0) const Divider(height: 18),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.tertiaryContainer,
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: Text(
+                                        entries[i].source,
+                                        style: TextStyle(
+                                          color: scheme.onTertiaryContainer,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        entries[i].item.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: scheme.onSurface,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                for (final hit in entries[i].item.hits)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 5),
+                                    child: _KeywordFilterHit(hit: hit),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '关闭后清空本次过滤记录。',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.outline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

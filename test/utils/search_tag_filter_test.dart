@@ -60,5 +60,15 @@ void main() {
 
     expect(Pref.banWordForSearch, isEmpty);
     expect(data.list!.map((e) => e.id), [2]);
+    expect(
+      data.filteredItems.map(
+        (item) =>
+            '${item.title}:${item.hits.map((hit) => '${hit.field}/${hit.word}').join(',')}',
+      ),
+      [
+        '普通标题一:标签/爆',
+        '普通标题三:简介/中国',
+      ],
+    );
   });
 }

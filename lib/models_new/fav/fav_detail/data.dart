@@ -1,6 +1,6 @@
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 
 class FavDetailData {
   FavFolderInfo? info;
@@ -12,23 +12,37 @@ class FavDetailData {
   factory FavDetailData.fromJson(
     Map<String, dynamic> json, {
     bool pageDesc = false,
-  }) => FavDetailData(
-    info: json['info'] == null
-        ? null
-        : FavFolderInfo.fromJson(json['info'] as Map<String, dynamic>),
-    medias:
-        (pageDesc
-                ? (json['medias'] as List<dynamic>?)?.reversed
-                : (json['medias'] as List<dynamic>?))
-            ?.map((e) => FavDetailItemModel.fromJson(e as Map<String, dynamic>))
-            .where(
-              (e) => !FilterWords.matchesBuiltInAny([
-                e.title,
-                e.intro,
-                e.upper?.name,
-              ]),
-            )
-            .toList(),
-    hasMore: json['has_more'] as bool?,
-  );
+  }) {
+    final rawMedias = pageDesc
+        ? (json['medias'] as List<dynamic>?)?.reversed
+        : (json['medias'] as List<dynamic>?);
+    List<FavDetailItemModel>? medias;
+    if (rawMedias != null) {
+      medias = <FavDetailItemModel>[];
+      for (final raw in rawMedias) {
+        final item = FavDetailItemModel.fromJson(
+          raw as Map<String, dynamic>,
+        );
+        if (FilterAudit.matchesBuiltIn(
+          source: '收藏',
+          title: item.title ?? '',
+          fields: [
+            (field: '标题', text: item.title),
+            (field: '简介', text: item.intro),
+            (field: 'UP 主', text: item.upper?.name),
+          ],
+        )) {
+          continue;
+        }
+        medias.add(item);
+      }
+    }
+    return FavDetailData(
+      info: json['info'] == null
+          ? null
+          : FavFolderInfo.fromJson(json['info'] as Map<String, dynamic>),
+      medias: medias,
+      hasMore: json['has_more'] as bool?,
+    );
+  }
 }

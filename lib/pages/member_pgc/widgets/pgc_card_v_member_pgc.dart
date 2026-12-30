@@ -2,7 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +17,14 @@ class PgcCardVMemberPgc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (FilterWords.matchesBuiltInAny([item.title, item.owner.name])) {
+    if (FilterAudit.matchesBuiltIn(
+      source: 'UP 番剧',
+      title: item.title,
+      fields: [
+        (field: '标题', text: item.title),
+        (field: 'UP 主', text: item.owner.name),
+      ],
+    )) {
       return const SizedBox.shrink();
     }
     return Card(

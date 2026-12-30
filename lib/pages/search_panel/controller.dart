@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/search_result/controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -84,6 +85,9 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   @override
   bool customHandleResponse(bool isRefresh, Success<R> response) {
+    for (final item in response.response.filteredItems) {
+      FilterAudit.record(source: '搜索', item: item);
+    }
     if (isRefresh) {
       searchResultController?.count[searchType.index] =
           response.response.numResults ?? 0;

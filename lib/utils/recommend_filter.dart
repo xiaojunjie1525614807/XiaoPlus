@@ -23,10 +23,29 @@ abstract final class RecommendFilter {
     allowList = KeywordAllowList(source, builtIn: builtInAllowWords);
   }
 
+  static List<FilterWordHit> keywordHits(BaseSimpleVideoItemModel videoItem) {
+    if (!enableFilter) return const [];
+    return FilterWords.findHits(rcmdRegExp, [
+      (field: '标题', text: videoItem.title),
+      (field: 'UP 主', text: videoItem.owner.name),
+      for (final tag in videoItem.tagNames ?? const <String>[])
+        (field: '标签', text: tag),
+    ]);
+  }
+
   // (web/app)rcmd
-  static bool filterWithExempt(BaseVideoItemModel videoItem) {
+  static bool filterWithExempt(
+    BaseVideoItemModel videoItem, {
+    void Function(FilteredItemDetail)? onKeywordFiltered,
+  }) {
     // 过滤词优先于白名单和已关注UP豁免；白名单始终包含内置词 AI|日腐。
     if (filterKeyword(videoItem)) {
+      final hits = keywordHits(videoItem);
+      if (hits.isNotEmpty) {
+        onKeywordFiltered?.call(
+          FilteredItemDetail(title: videoItem.title, hits: hits),
+        );
+      }
       return true;
     }
     if (!allowList.allows(videoItem.title)) {
@@ -36,7 +55,7 @@ abstract final class RecommendFilter {
     if (videoItem.isFollowed && exemptFilterForFollowed) {
       return false;
     }
-    return filterAll(videoItem);
+    return filterMetrics(videoItem);
   }
 
   /// hot/rank/[filterAll]

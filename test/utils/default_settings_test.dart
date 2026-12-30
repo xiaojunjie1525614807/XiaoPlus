@@ -37,7 +37,7 @@ void main() {
 
   test('keyword filters keep the forced words when settings are empty', () {
     expect(RecommendFilter.rcmdRegExp.hasMatch('普通视频'), isFalse);
-    expect(RecommendFilter.rcmdRegExp.hasMatch('有一些台字'), isTrue);
+    expect(RecommendFilter.rcmdRegExp.hasMatch('谈到台湾'), isTrue);
   });
 
   test('related video tag lookup is enabled by default', () {

@@ -1,5 +1,5 @@
 import 'package:PiliPlus/models_new/later/list.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 
 class LaterData {
   int? count;
@@ -7,17 +7,31 @@ class LaterData {
 
   LaterData({this.count, this.list});
 
-  factory LaterData.fromJson(Map<String, dynamic> json) => LaterData(
-    count: json['count'] as int?,
-    list: (json['list'] as List<dynamic>?)
-        ?.map((e) => LaterItemModel.fromJson(e as Map<String, dynamic>))
-        .where(
-          (e) => !FilterWords.matchesBuiltInAny([
-            e.title,
-            e.subtitle,
-            e.owner?.name,
-          ]),
-        )
-        .toList(),
-  );
+  factory LaterData.fromJson(Map<String, dynamic> json) {
+    List<LaterItemModel>? laterList;
+    if (json['list'] case List raw) {
+      laterList = <LaterItemModel>[];
+      for (final rawItem in raw) {
+        final item = LaterItemModel.fromJson(
+          rawItem as Map<String, dynamic>,
+        );
+        if (FilterAudit.matchesBuiltIn(
+          source: '稍后再看',
+          title: item.title ?? '',
+          fields: [
+            (field: '标题', text: item.title),
+            (field: '副标题', text: item.subtitle),
+            (field: 'UP 主', text: item.owner?.name),
+          ],
+        )) {
+          continue;
+        }
+        laterList.add(item);
+      }
+    }
+    return LaterData(
+      count: json['count'] as int?,
+      list: laterList,
+    );
+  }
 }

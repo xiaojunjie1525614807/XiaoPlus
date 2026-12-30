@@ -9,7 +9,7 @@ import 'package:PiliPlus/models_new/search/search_trending/data.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
-import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -53,9 +53,24 @@ abstract class DebounceStreamState<T extends StatefulWidget, S> extends State<T>
 }
 
 class BaseSearchController extends GetxController {
-  final historyList = List<String>.from(
-    GStorage.historyWord.get('cacheList') ?? const <String>[],
-  ).where((word) => !FilterWords.matchesBuiltIn(word)).toList().obs;
+  final historyList = _loadHistory();
+
+  static RxList<String> _loadHistory() {
+    final result = <String>[];
+    for (final word in List<String>.from(
+      GStorage.historyWord.get('cacheList') ?? const <String>[],
+    )) {
+      if (FilterAudit.matchesBuiltIn(
+        source: '搜索历史',
+        title: word,
+        fields: [(field: '历史词', text: word)],
+      )) {
+        continue;
+      }
+      result.add(word);
+    }
+    return result.obs;
+  }
 
   late final Rx<LoadingState<SearchTrendingData>> trendingState;
 
@@ -179,7 +194,11 @@ class SSearchController extends GetxController
 
     if (recordSearchHistory.value) {
       // 强制过滤词不出现在搜索历史里。
-      if (!FilterWords.matchesBuiltIn(text)) {
+      if (!FilterAudit.matchesBuiltIn(
+        source: '搜索历史',
+        title: text,
+        fields: [(field: '历史词', text: text)],
+      )) {
         final index = historyList.indexOf(text);
         if (index != 0) {
           if (index != -1) historyList.removeAt(index);

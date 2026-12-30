@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/search/search_esports.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/em.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/search_filter.dart';
@@ -20,6 +21,7 @@ abstract class SearchNumData<T> {
 
   int? numResults;
   List<T>? list;
+  final List<FilteredItemDetail> filteredItems = [];
 }
 
 class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
@@ -30,20 +32,44 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
 
   SearchVideoData.fromJson(Map<String, dynamic> json, {String? keyword}) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.whereNotBlocked((e) => e['mid'])
-        .map((e) => SearchVideoItemModel.fromJson(e))
-        .where(
-          (e) =>
-              !SearchFilter.isBlockedAny([
-                e.title,
-                e.tag,
-                e.desc,
-                e.owner.name,
-              ]) &&
-              SearchFilter.allowByQuery(keyword, [e.title]),
-        )
-        .toList();
+    if (json['result'] case List response) {
+      list = _filterVideos(response, keyword: keyword);
+    }
+  }
+
+  List<SearchVideoItemModel> _filterVideos(
+    List<dynamic> raw, {
+    String? keyword,
+  }) {
+    final result = <SearchVideoItemModel>[];
+    for (final rawItem in raw) {
+      if (rawItem is! Map<String, dynamic>) continue;
+      if (GlobalData().blackMids.contains(rawItem['mid'])) continue;
+      final item = SearchVideoItemModel.fromJson(rawItem);
+      final blocked = SearchFilter.isBlockedAny([
+        item.title,
+        item.tag,
+        item.desc,
+        item.owner.name,
+      ]);
+      if (blocked) {
+        final hits = SearchFilter.keywordHits([
+          (field: '标题', text: item.title),
+          (field: '标签', text: item.tag),
+          (field: '简介', text: item.desc),
+          (field: 'UP 主', text: item.owner.name),
+        ]);
+        if (hits.isNotEmpty) {
+          filteredItems.add(
+            FilteredItemDetail(title: item.title, hits: hits),
+          );
+        }
+        continue;
+      }
+      if (!SearchFilter.allowByQuery(keyword, [item.title])) continue;
+      result.add(item);
+    }
+    return result;
   }
 
   List<SearchUser>? searchUser;
@@ -60,48 +86,58 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
       for (final item in result) {
         switch (item['result_type']) {
           case 'video':
-            list = (item['data'] as List?)
-                ?.whereNotBlocked((e) => e['mid'])
-                .map((e) => SearchVideoItemModel.fromJson(e))
-                .where(
-                  (e) =>
-                      !SearchFilter.isBlockedAny([
-                        e.title,
-                        e.tag,
-                        e.desc,
-                        e.owner.name,
-                      ]) &&
-                      SearchFilter.allowByQuery(keyword, [e.title]),
-                )
-                .toList();
+            if (item['data'] case List videos) {
+              list = _filterVideos(videos, keyword: keyword);
+            }
           case 'bili_user':
             if (item['data'] case List users when users.isNotEmpty) {
               for (final e in users) {
                 if (!GlobalData().blackMids.contains(e['mid'])) {
-                  final user = SearchUser.fromJson(e, keyword: keyword);
-                  if (!SearchFilter.isBlockedAny([
-                        user.uname,
-                        user.usign,
-                        user.verifyInfo,
-                      ]) &&
-                      SearchFilter.allowByQuery(keyword, [user.uname])) {
-                    (searchUser ??= <SearchUser>[]).add(user);
+                  final hits = SearchFilter.keywordHits([
+                    (field: '用户名', text: e['uname'] as String?),
+                    (field: '签名', text: e['usign'] as String?),
+                    (field: '认证信息', text: e['verify_info'] as String?),
+                  ]);
+                  if (hits.isNotEmpty) {
+                    filteredItems.add(
+                      FilteredItemDetail(
+                        title: e['uname'] as String? ?? '',
+                        hits: hits,
+                      ),
+                    );
+                  } else {
+                    final user = SearchUser.fromJson(
+                      e,
+                      keyword: keyword,
+                      filteredItems: filteredItems,
+                    );
+                    if (SearchFilter.allowByQuery(keyword, [user.uname])) {
+                      (searchUser ??= <SearchUser>[]).add(user);
+                    }
                   }
                 }
               }
             }
           case 'media_bangumi' || 'media_ft':
             if (item['data'] case List medias when medias.isNotEmpty) {
-              (searchMedia ??= <SearchPgcItemModel>[]).addAll(
-                medias.map((e) => SearchPgcItemModel.fromJson(e)).where((e) {
-                  final title = e.title.map((t) => t.text).join();
-                  return !SearchFilter.isBlockedAny([title, e.orgTitle]) &&
-                      SearchFilter.allowByQuery(keyword, [
-                        title,
-                        e.orgTitle,
-                      ]);
-                }),
-              );
+              for (final media in medias) {
+                final e = SearchPgcItemModel.fromJson(media);
+                final title = e.title.map((t) => t.text).join();
+                final hits = SearchFilter.keywordHits([
+                  (field: '标题', text: title),
+                  (field: '原名', text: e.orgTitle),
+                ]);
+                if (hits.isNotEmpty) {
+                  filteredItems.add(
+                    FilteredItemDetail(title: title, hits: hits),
+                  );
+                } else if (SearchFilter.allowByQuery(keyword, [
+                  title,
+                  e.orgTitle,
+                ])) {
+                  (searchMedia ??= <SearchPgcItemModel>[]).add(e);
+                }
+              }
             }
           case 'activity':
             if (item['data'] case List activities when activities.isNotEmpty) {
@@ -109,12 +145,21 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
                 if (e['url'] case final String url
                     when url.startsWith(HttpString.liveUrl)) {
                   final model = SearchActivity.fromJson(e, url);
-                  if (!SearchFilter.isBlockedAny([
-                        model.title,
-                        model.author,
-                        model.desc,
-                      ]) &&
-                      SearchFilter.allowByQuery(keyword, [model.title])) {
+                  final hits = SearchFilter.keywordHits([
+                    (field: '标题', text: model.title),
+                    (field: '作者', text: model.author),
+                    (field: '简介', text: model.desc),
+                  ]);
+                  if (hits.isNotEmpty) {
+                    filteredItems.add(
+                      FilteredItemDetail(
+                        title: model.title ?? '',
+                        hits: hits,
+                      ),
+                    );
+                  } else if (SearchFilter.allowByQuery(keyword, [
+                    model.title,
+                  ])) {
                     (searchActivity ??= <SearchActivity>[]).add(model);
                   }
                 }
@@ -207,39 +252,62 @@ class SearchUser {
   factory SearchUser.fromJson(
     Map<String, dynamic> json, {
     String? keyword,
-  }) => SearchUser(
-    mid: json['mid'] as int?,
-    uname: json['uname'] as String?,
-    usign: json['usign'] as String?,
-    fans: json['fans'] as int?,
-    videos: json['videos'] as int?,
-    upic: json['upic'] as String?,
-    verifyInfo: json['verify_info'] as String?,
-    level: json['level'] as int?,
-    gender: json['gender'] as int?,
-    isUpuser: json['is_upuser'] as int?,
-    isLive: json['is_live'] as int?,
-    roomId: json['room_id'] as int?,
-    res: (json['res'] as List<dynamic>?)
-        ?.map((e) => SearchVideoItemModel.fromJson(e as Map<String, dynamic>))
-        .where(
-          (e) =>
-              !SearchFilter.isBlockedAny([
-                e.title,
-                e.tag,
-                e.desc,
-                e.owner.name,
-              ]) &&
-              SearchFilter.allowByQuery(keyword, [e.title]),
-        )
-        .toList(),
-    officialVerify: json['official_verify'] == null
-        ? null
-        : BaseOfficialVerify.fromJson(
-            json['official_verify'] as Map<String, dynamic>,
-          ),
-    isSeniorMember: json['is_senior_member'] as int?,
-  );
+    List<FilteredItemDetail>? filteredItems,
+  }) {
+    List<SearchVideoItemModel>? res;
+    if (json['res'] case List rawRes) {
+      res = <SearchVideoItemModel>[];
+      for (final raw in rawRes) {
+        final item = SearchVideoItemModel.fromJson(
+          raw as Map<String, dynamic>,
+        );
+        final blocked = SearchFilter.isBlockedAny([
+          item.title,
+          item.tag,
+          item.desc,
+          item.owner.name,
+        ]);
+        if (blocked) {
+          final hits = SearchFilter.keywordHits([
+            (field: '标题', text: item.title),
+            (field: '标签', text: item.tag),
+            (field: '简介', text: item.desc),
+            (field: 'UP 主', text: item.owner.name),
+          ]);
+          if (hits.isNotEmpty) {
+            filteredItems?.add(
+              FilteredItemDetail(title: item.title, hits: hits),
+            );
+          }
+          continue;
+        }
+        if (SearchFilter.allowByQuery(keyword, [item.title])) {
+          res.add(item);
+        }
+      }
+    }
+    return SearchUser(
+      mid: json['mid'] as int?,
+      uname: json['uname'] as String?,
+      usign: json['usign'] as String?,
+      fans: json['fans'] as int?,
+      videos: json['videos'] as int?,
+      upic: json['upic'] as String?,
+      verifyInfo: json['verify_info'] as String?,
+      level: json['level'] as int?,
+      gender: json['gender'] as int?,
+      isUpuser: json['is_upuser'] as int?,
+      isLive: json['is_live'] as int?,
+      roomId: json['room_id'] as int?,
+      res: res,
+      officialVerify: json['official_verify'] == null
+          ? null
+          : BaseOfficialVerify.fromJson(
+              json['official_verify'] as Map<String, dynamic>,
+            ),
+      isSeniorMember: json['is_senior_member'] as int?,
+    );
+  }
 }
 
 class SearchVideoItemModel extends HorizontalVideoModel {
@@ -313,15 +381,27 @@ class SearchUserData extends SearchNumData<SearchUserItemModel> {
 
   SearchUserData.fromJson(Map<String, dynamic> json, {String? keyword}) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.whereNotBlocked((e) => e['mid'])
-        .map<SearchUserItemModel>((e) => SearchUserItemModel.fromJson(e))
-        .where(
-          (e) =>
-              !SearchFilter.isBlockedAny([e.uname, e.usign, e.verifyInfo]) &&
-              SearchFilter.allowByQuery(keyword, [e.uname]),
-        )
-        .toList();
+    if (json['result'] case List result) {
+      final users = <SearchUserItemModel>[];
+      for (final raw in result) {
+        if (raw is! Map<String, dynamic>) continue;
+        if (GlobalData().blackMids.contains(raw['mid'])) continue;
+        final user = SearchUserItemModel.fromJson(raw);
+        final hits = SearchFilter.keywordHits([
+          (field: '用户名', text: user.uname),
+          (field: '签名', text: user.usign),
+          (field: '认证信息', text: user.verifyInfo),
+        ]);
+        if (hits.isNotEmpty) {
+          filteredItems.add(
+            FilteredItemDetail(title: user.uname ?? '', hits: hits),
+          );
+        } else if (SearchFilter.allowByQuery(keyword, [user.uname])) {
+          users.add(user);
+        }
+      }
+      list = users;
+    }
   }
 }
 
@@ -395,15 +475,28 @@ class SearchLiveData extends SearchNumData<SearchLiveItemModel> {
 
   SearchLiveData.fromJson(Map<String, dynamic> json, {String? keyword}) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.whereNotBlocked((e) => e['uid'])
-        .map((e) => SearchLiveItemModel.fromJson(e))
-        .where((e) {
-          final title = e.title.map((t) => t.text).join();
-          return !SearchFilter.isBlockedAny([title, e.uname, e.tags]) &&
-              SearchFilter.allowByQuery(keyword, [title]);
-        })
-        .toList();
+    if (json['result'] case List result) {
+      final rooms = <SearchLiveItemModel>[];
+      for (final raw in result) {
+        if (raw is! Map<String, dynamic>) continue;
+        if (GlobalData().blackMids.contains(raw['uid'])) continue;
+        final room = SearchLiveItemModel.fromJson(raw);
+        final title = room.title.map((t) => t.text).join();
+        final hits = SearchFilter.keywordHits([
+          (field: '标题', text: title),
+          (field: 'UP 主', text: room.uname),
+          (field: '标签', text: room.tags),
+        ]);
+        if (hits.isNotEmpty) {
+          filteredItems.add(
+            FilteredItemDetail(title: title, hits: hits),
+          );
+        } else if (SearchFilter.allowByQuery(keyword, [title])) {
+          rooms.add(room);
+        }
+      }
+      list = rooms;
+    }
   }
 }
 
@@ -479,14 +572,29 @@ class SearchPgcData extends SearchNumData<SearchPgcItemModel> {
 
   SearchPgcData.fromJson(Map<String, dynamic> json, {String? keyword}) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.map<SearchPgcItemModel>((e) => SearchPgcItemModel.fromJson(e))
-        .where((e) {
-          final title = e.title.map((t) => t.text).join();
-          return !SearchFilter.isBlockedAny([title, e.orgTitle]) &&
-              SearchFilter.allowByQuery(keyword, [title, e.orgTitle]);
-        })
-        .toList();
+    if (json['result'] case List result) {
+      final medias = <SearchPgcItemModel>[];
+      for (final raw in result) {
+        if (raw is! Map<String, dynamic>) continue;
+        final media = SearchPgcItemModel.fromJson(raw);
+        final title = media.title.map((t) => t.text).join();
+        final hits = SearchFilter.keywordHits([
+          (field: '标题', text: title),
+          (field: '原名', text: media.orgTitle),
+        ]);
+        if (hits.isNotEmpty) {
+          filteredItems.add(
+            FilteredItemDetail(title: title, hits: hits),
+          );
+        } else if (SearchFilter.allowByQuery(keyword, [
+          title,
+          media.orgTitle,
+        ])) {
+          medias.add(media);
+        }
+      }
+      list = medias;
+    }
   }
 }
 
@@ -582,15 +690,29 @@ class SearchArticleData extends SearchNumData<SearchArticleItemModel> {
 
   SearchArticleData.fromJson(Map<String, dynamic> json, {String? keyword}) {
     numResults = (json['numResults'] as num?)?.toInt();
-    list = (json['result'] as List?)
-        ?.whereNotBlocked((e) => e['mid'])
-        .map((e) => SearchArticleItemModel.fromJson(e))
-        .where(
-          (e) =>
-              !SearchFilter.isBlockedAny([e.subTitle, e.desc]) &&
-              SearchFilter.allowByQuery(keyword, [e.subTitle]),
-        )
-        .toList();
+    if (json['result'] case List result) {
+      final articles = <SearchArticleItemModel>[];
+      for (final raw in result) {
+        if (raw is! Map<String, dynamic>) continue;
+        if (GlobalData().blackMids.contains(raw['mid'])) continue;
+        final article = SearchArticleItemModel.fromJson(raw);
+        final hits = SearchFilter.keywordHits([
+          (field: '标题', text: article.subTitle),
+          (field: '简介', text: article.desc),
+        ]);
+        if (hits.isNotEmpty) {
+          filteredItems.add(
+            FilteredItemDetail(
+              title: article.subTitle ?? '',
+              hits: hits,
+            ),
+          );
+        } else if (SearchFilter.allowByQuery(keyword, [article.subTitle])) {
+          articles.add(article);
+        }
+      }
+      list = articles;
+    }
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:PiliPlus/grpc/bilibili/pagination.pb.dart';
 import 'package:PiliPlus/grpc/grpc_req.dart';
 import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -95,13 +96,32 @@ abstract final class ReplyGrpc {
   }
 
   static bool needRemoveGrpc(ReplyInfo reply) {
+    final keywordBlocked =
+        enableFilter &&
+        (replyRegExp.hasMatch(reply.content.message) ||
+            replyRegExp.hasMatch(reply.member.name));
+    if (keywordBlocked) {
+      final hits = FilterWords.findHits(replyRegExp, [
+        (field: '评论内容', text: reply.content.message),
+        (field: '用户名', text: reply.member.name),
+      ]);
+      if (hits.isNotEmpty) {
+        FilterAudit.record(
+          source: '评论',
+          item: FilteredItemDetail(
+            title: reply.content.message.isNotEmpty
+                ? reply.content.message
+                : reply.member.name,
+            hits: hits,
+          ),
+        );
+      }
+    }
     return GlobalData().blackMids.contains(reply.mid.toInt()) ||
         _blockReplyAtCount(reply) ||
         _blockAtOnlyReply(reply) ||
         (antiGoodsReply && _needRemoveGoodGrpc(reply)) ||
-        (enableFilter &&
-            (replyRegExp.hasMatch(reply.content.message) ||
-                replyRegExp.hasMatch(reply.member.name)));
+        keywordBlocked;
   }
 
   static Future<LoadingState<MainListReply>> mainList({
