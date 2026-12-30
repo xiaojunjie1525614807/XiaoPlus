@@ -3,6 +3,7 @@ import 'package:PiliPlus/models_new/fav/fav_detail/data.dart';
 import 'package:PiliPlus/models_new/history/data.dart';
 import 'package:PiliPlus/models_new/later/data.dart';
 import 'package:PiliPlus/models_new/search/search_trending/data.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -53,4 +54,63 @@ void main() {
     expect(later.list!.map((e) => e.title), ['正常视频']);
     expect(fav.medias!.map((e) => e.title), ['正常视频']);
   });
+
+  test(
+    'keeps video targets on filtered history, favorites and later',
+    () async {
+      FilterAudit.onBatch = () {};
+      addTearDown(() {
+        FilterAudit.onBatch = null;
+        FilterAudit.clear();
+      });
+
+      HistoryData.fromJson({
+        'list': [
+          {
+            'title': '爆点视频',
+            'cover': '',
+            'history': {
+              'bvid': 'BVHISTORY',
+              'oid': 1,
+              'cid': 2,
+              'business': 'archive',
+            },
+          },
+        ],
+      });
+      FavDetailData.fromJson({
+        'medias': [
+          {
+            'title': '言论视频',
+            'cover': '',
+            'bvid': 'BVFAV',
+            'ugc': {'first_cid': 3},
+          },
+        ],
+      });
+      LaterData.fromJson({
+        'list': [
+          {
+            'title': '歧视发言',
+            'pic': '',
+            'bvid': 'BVLATER',
+            'aid': 4,
+            'cid': 5,
+          },
+        ],
+      });
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      final videos = {
+        for (final entry in FilterAudit.entries.value)
+          entry.source: entry.item.video?.bvid,
+      };
+      expect(videos, {
+        '历史记录': 'BVHISTORY',
+        '收藏': 'BVFAV',
+        '稍后再看': 'BVLATER',
+      });
+    },
+  );
 }

@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/keyword_allow_list.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -43,7 +44,11 @@ abstract final class RecommendFilter {
       final hits = keywordHits(videoItem);
       if (hits.isNotEmpty) {
         onKeywordFiltered?.call(
-          FilteredItemDetail(title: videoItem.title, hits: hits),
+          FilteredItemDetail(
+            title: videoItem.title,
+            hits: hits,
+            video: filteredVideoRefFromModel(videoItem),
+          ),
         );
       }
       return true;

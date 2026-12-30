@@ -1,5 +1,6 @@
 import 'package:PiliPlus/models_new/later/list.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 
 class LaterData {
   int? count;
@@ -23,6 +24,15 @@ class LaterData {
             (field: '副标题', text: item.subtitle),
             (field: 'UP 主', text: item.owner?.name),
           ],
+          video: item.isPgc == true
+              ? null
+              : filteredVideoRefFromIds(
+                  bvid: item.bvid,
+                  aid: item.aid,
+                  cid: item.cid,
+                  title: item.title,
+                  cover: item.pic,
+                ),
         )) {
           continue;
         }

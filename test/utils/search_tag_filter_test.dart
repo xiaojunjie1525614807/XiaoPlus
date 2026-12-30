@@ -70,5 +70,9 @@ void main() {
         '普通标题三:简介/中国',
       ],
     );
+    expect(
+      data.filteredItems.map((item) => item.video?.bvid),
+      ['BV1', 'BV3'],
+    );
   });
 }

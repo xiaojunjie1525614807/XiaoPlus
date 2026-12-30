@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/search/search_esports.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/em.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
@@ -61,7 +62,11 @@ class SearchVideoData extends SearchNumData<SearchVideoItemModel> {
         ]);
         if (hits.isNotEmpty) {
           filteredItems.add(
-            FilteredItemDetail(title: item.title, hits: hits),
+            FilteredItemDetail(
+              title: item.title,
+              hits: hits,
+              video: filteredVideoRefFromModel(item),
+            ),
           );
         }
         continue;
@@ -276,7 +281,11 @@ class SearchUser {
           ]);
           if (hits.isNotEmpty) {
             filteredItems?.add(
-              FilteredItemDetail(title: item.title, hits: hits),
+              FilteredItemDetail(
+                title: item.title,
+                hits: hits,
+                video: filteredVideoRefFromModel(item),
+              ),
             );
           }
           continue;

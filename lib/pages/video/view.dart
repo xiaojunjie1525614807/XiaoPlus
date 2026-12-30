@@ -71,6 +71,7 @@ import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -215,7 +216,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       // 加载失败时，交给详情页原本的错误状态处理。
     }
     if (!mounted) return;
-    if (ugcIntroController.isBlockedByKeyword) {
+    final skipKeywordFilter =
+        Get.arguments[skipVideoKeywordFilterArgKey] == true;
+    if (!skipKeywordFilter && ugcIntroController.isBlockedByKeyword) {
       _blockByFilter(
         '该视频已被关键词过滤',
         keywordHits: ugcIntroController.keywordMatches,

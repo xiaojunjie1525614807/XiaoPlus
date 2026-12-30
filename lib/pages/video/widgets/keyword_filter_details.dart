@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,9 +35,75 @@ void showFilterAuditDetails() {
     animationType: SmartAnimationType.centerFade_otherSlide,
     usePenetrate: true,
     clickMaskDismiss: true,
-    onDismiss: FilterAudit.clear,
+    onDismiss: FilterAudit.handlePanelDismiss,
     builder: (context) => const FilterAuditDetails(),
   );
+}
+
+bool _openingAuditVideo = false;
+
+Future<void> _openAuditVideo(FilterAuditEntry entry) async {
+  if (_openingAuditVideo) return;
+  final video = entry.item.video;
+  if (video == null) return;
+  _openingAuditVideo = true;
+  try {
+    var cid = video.cid;
+    final resolved = cid == null
+        ? await SearchHttp.ab2cWithDimension(
+            aid: video.aid,
+            bvid: video.bvid,
+          )
+        : null;
+    cid ??= resolved?.cid;
+    if (cid == null) {
+      SmartDialog.showToast('无法获取视频信息');
+      return;
+    }
+    if (!SmartDialog.checkExist(tag: filterAuditDetailTag)) return;
+
+    FilterAudit.pauseAutoShow();
+    FilterAudit.preserveOnNextDismiss();
+    final dismissFuture = SmartDialog.dismiss(tag: filterAuditDetailTag);
+    await dismissFuture;
+
+    final title = video.title?.isNotEmpty == true
+        ? video.title
+        : entry.item.title;
+    final navigation = PageUtils.toVideoPage(
+      bvid: video.bvid,
+      aid: video.aid,
+      cid: cid,
+      cover: video.cover,
+      title: title,
+      dimension: resolved?.dimension,
+      extraArguments: const {skipVideoKeywordFilterArgKey: true},
+    );
+    if (navigation == null) {
+      FilterAudit.resumeAutoShow();
+      showFilterAuditDetails();
+      return;
+    }
+    unawaited(
+      navigation
+          .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+          .whenComplete(() {
+            FilterAudit.resumeAutoShow();
+            if (FilterAudit.entries.value.isNotEmpty) {
+              showFilterAuditDetails();
+            }
+          }),
+    );
+  } catch (e) {
+    FilterAudit.resumeAutoShow();
+    FilterAudit.cancelPreserveOnNextDismiss();
+    SmartDialog.showToast('无法打开视频：$e');
+    if (FilterAudit.entries.value.isNotEmpty) {
+      showFilterAuditDetails();
+    }
+  } finally {
+    _openingAuditVideo = false;
+  }
 }
 
 class KeywordFilterDetails extends StatelessWidget {
@@ -132,7 +202,77 @@ class KeywordFilterDetails extends StatelessWidget {
 }
 
 class FilterAuditDetails extends StatelessWidget {
-  const FilterAuditDetails({super.key});
+  const FilterAuditDetails({super.key, this.onOpenEntry});
+
+  final Future<void> Function(FilterAuditEntry entry)? onOpenEntry;
+
+  Widget _buildEntry(BuildContext context, FilterAuditEntry entry) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final video = entry.item.video;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: scheme.tertiaryContainer,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                entry.source,
+                style: TextStyle(
+                  color: scheme.onTertiaryContainer,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                entry.item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (video != null) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: scheme.outline,
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 5),
+        for (final hit in entry.item.hits)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: _KeywordFilterHit(hit: hit),
+          ),
+      ],
+    );
+    if (video == null) return content;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        (onOpenEntry ?? _openAuditVideo)(entry);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: content,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,48 +350,7 @@ class FilterAuditDetails extends StatelessWidget {
                             children: [
                               for (var i = 0; i < entries.length; i++) ...[
                                 if (i > 0) const Divider(height: 18),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: scheme.tertiaryContainer,
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        entries[i].source,
-                                        style: TextStyle(
-                                          color: scheme.onTertiaryContainer,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.2,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        entries[i].item.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: scheme.onSurface,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 5),
-                                for (final hit in entries[i].item.hits)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 5),
-                                    child: _KeywordFilterHit(hit: hit),
-                                  ),
+                                _buildEntry(context, entries[i]),
                               ],
                             ],
                           ),
@@ -259,7 +358,8 @@ class FilterAuditDetails extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '关闭后清空本次过滤记录。',
+                        '点按带 › 的条目进入视频（本次关键词过滤不拦截）；'
+                        '关闭后清空记录。',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.outline,
                         ),

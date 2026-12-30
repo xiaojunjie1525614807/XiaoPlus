@@ -1,6 +1,7 @@
 import 'package:PiliPlus/models_new/history/list.dart';
 import 'package:PiliPlus/models_new/history/tab.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 
 class HistoryData {
   List<HistoryTab>? tab;
@@ -25,6 +26,13 @@ class HistoryData {
             (field: 'UP 主', text: item.authorName),
             (field: '标签', text: item.tagName),
           ],
+          video: filteredVideoRefFromIds(
+            bvid: item.history.bvid,
+            aid: item.history.business == 'archive' ? item.history.oid : null,
+            cid: item.history.cid,
+            title: item.title,
+            cover: item.cover,
+          ),
         )) {
           continue;
         }

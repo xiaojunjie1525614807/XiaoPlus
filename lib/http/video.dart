@@ -31,6 +31,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
@@ -142,9 +143,37 @@ abstract final class VideoHttp {
         fields: [
           (field: '分区', text: i['args']['tname'].toString()),
         ],
+        video: _appVideoRef(i),
       );
     }
     return false;
+  }
+
+  static int? _intValue(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+
+  static FilteredVideoRef? _appVideoRef(dynamic i) {
+    final goto = i['card_goto']?.toString();
+    if (goto != null && goto != 'av') return null;
+    return filteredVideoRefFromIds(
+      bvid: i['bvid']?.toString(),
+      aid: _intValue(i['player_args']?['aid'] ?? i['param']),
+      cid: _intValue(i['player_args']?['cid']),
+      title: i['title']?.toString(),
+      cover: i['cover']?.toString(),
+    );
+  }
+
+  static FilteredVideoRef? _hotVideoRef(dynamic i) {
+    final redirect = i['redirect_url'];
+    if (redirect is String && redirect.isNotEmpty) return null;
+    return filteredVideoRefFromIds(
+      bvid: i['bvid']?.toString(),
+      aid: _intValue(i['aid']),
+      cid: _intValue(i['cid']),
+      title: i['title']?.toString(),
+      cover: i['pic']?.toString(),
+    );
   }
 
   // 添加额外的loginState变量模拟未登录状态
@@ -224,6 +253,7 @@ abstract final class VideoHttp {
   static bool _filterHotAndRank(dynamic i) {
     if (GlobalData().blackMids.contains(i['owner']['mid'])) return false;
     final title = i['title']?.toString() ?? '';
+    final video = _hotVideoRef(i);
     if (RecommendFilter.enableFilter &&
         FilterAudit.matchesPattern(
           source: '热门/榜单',
@@ -233,6 +263,7 @@ abstract final class VideoHttp {
             (field: '标题', text: title),
             (field: 'UP 主', text: i['owner']?['name']?.toString()),
           ],
+          video: video,
         )) {
       return false;
     }
@@ -245,6 +276,7 @@ abstract final class VideoHttp {
         title: title,
         regExp: zoneRegExp,
         fields: [(field: '分区', text: i['tname'].toString())],
+        video: video,
       );
     }
     return true;
@@ -461,7 +493,11 @@ abstract final class VideoHttp {
             if (hits.isNotEmpty) {
               FilterAudit.record(
                 source: '相关推荐',
-                item: FilteredItemDetail(title: item.title, hits: hits),
+                item: FilteredItemDetail(
+                  title: item.title,
+                  hits: hits,
+                  video: filteredVideoRefFromModel(item),
+                ),
               );
             }
             continue;
@@ -489,7 +525,11 @@ abstract final class VideoHttp {
         if (hits.isNotEmpty) {
           FilterAudit.record(
             source: '相关推荐',
-            item: FilteredItemDetail(title: item.title, hits: hits),
+            item: FilteredItemDetail(
+              title: item.title,
+              hits: hits,
+              video: filteredVideoRefFromModel(item),
+            ),
           );
         }
         return false;

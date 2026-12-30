@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/watched_show.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 import 'package:PiliPlus/utils/filter_words.dart';
 import 'package:PiliPlus/utils/parse_bool.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
@@ -43,6 +44,17 @@ class DynamicsDataModel {
       _ => null,
     };
     return title ?? '';
+  }
+
+  static FilteredVideoRef? _getVideoTarget(DynamicItemModel item) {
+    final archive = item.modules.moduleDynamic?.major?.archive;
+    if (archive == null) return null;
+    return filteredVideoRefFromIds(
+      bvid: archive.bvid,
+      aid: archive.aid,
+      title: archive.title,
+      cover: archive.cover,
+    );
   }
 
   static List<({String field, String? text})> _getMatchFields(
@@ -95,15 +107,20 @@ class DynamicsDataModel {
         }
         if (enableFilter) {
           final orig = item.orig;
-          final blocked =
-              (orig != null && banWordForDyn.hasMatch(_getMatchText(orig))) ||
-              banWordForDyn.hasMatch(_getMatchText(item));
+          final itemBlocked = banWordForDyn.hasMatch(_getMatchText(item));
+          final origBlocked =
+              orig != null && banWordForDyn.hasMatch(_getMatchText(orig));
+          final blocked = itemBlocked || origBlocked;
           if (blocked) {
             final hits = FilterWords.findHits(banWordForDyn, [
               if (orig != null) ..._getMatchFields(orig, prefix: '转发·'),
               ..._getMatchFields(item),
             ]);
             if (hits.isNotEmpty) {
+              final video = itemBlocked
+                  ? _getVideoTarget(item) ??
+                        (orig == null ? null : _getVideoTarget(orig))
+                  : _getVideoTarget(orig!) ?? _getVideoTarget(item);
               final title = _getMatchText(item);
               FilterAudit.record(
                 source: '动态',
@@ -112,6 +129,7 @@ class DynamicsDataModel {
                       ? title
                       : (orig == null ? '' : _getMatchText(orig)),
                   hits: hits,
+                  video: video,
                 ),
               );
             }

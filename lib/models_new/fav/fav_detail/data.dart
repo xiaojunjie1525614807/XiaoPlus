@@ -1,6 +1,7 @@
 import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 
 class FavDetailData {
   FavFolderInfo? info;
@@ -31,6 +32,12 @@ class FavDetailData {
             (field: '简介', text: item.intro),
             (field: 'UP 主', text: item.upper?.name),
           ],
+          video: filteredVideoRefFromIds(
+            bvid: item.bvid,
+            cid: item.ugc?.firstCid,
+            title: item.title,
+            cover: item.cover,
+          ),
         )) {
           continue;
         }

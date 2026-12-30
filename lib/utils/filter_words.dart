@@ -94,8 +94,32 @@ class FilterWordHit {
 
 /// A list item that was removed by a keyword filter.
 class FilteredItemDetail {
-  const FilteredItemDetail({required this.title, required this.hits});
+  const FilteredItemDetail({
+    required this.title,
+    required this.hits,
+    this.video,
+  });
 
   final String title;
   final List<FilterWordHit> hits;
+
+  /// The video that can be opened from this filtered list entry, if any.
+  final FilteredVideoRef? video;
+}
+
+/// A video target attached to a filtered item.
+class FilteredVideoRef {
+  const FilteredVideoRef({
+    this.bvid,
+    this.aid,
+    this.cid,
+    this.title,
+    this.cover,
+  });
+
+  final String? bvid;
+  final int? aid;
+  final int? cid;
+  final String? title;
+  final String? cover;
 }

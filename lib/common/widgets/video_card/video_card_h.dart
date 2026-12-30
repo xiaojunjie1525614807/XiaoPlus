@@ -11,6 +11,7 @@ import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/filter_audit.dart';
+import 'package:PiliPlus/utils/filter_video_ref.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +47,7 @@ class VideoCardH extends StatelessWidget {
         for (final tag in videoItem.tagNames ?? const <String>[])
           (field: '标签', text: tag),
       ],
+      video: filteredVideoRefFromModel(videoItem),
     )) {
       return const SizedBox.shrink();
     }

@@ -65,5 +65,7 @@ void main() {
     expect(recorded, hasLength(1));
     expect(recorded.single.title, '谈到台海');
     expect(recorded.single.hits.single.word, '台海');
+    expect(recorded.single.video?.bvid, 'BV1');
+    expect(recorded.single.video?.cid, 1);
   });
 }

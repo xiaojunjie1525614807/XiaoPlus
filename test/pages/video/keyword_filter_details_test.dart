@@ -73,4 +73,50 @@ void main() {
     expect(find.text('命中「台湾」'), findsOneWidget);
     expect(find.text('标题'), findsOneWidget);
   });
+
+  testWidgets('opens the attached video when a filtered item is tapped', (
+    tester,
+  ) async {
+    FilterAudit.entries.value = const [
+      FilterAuditEntry(
+        source: '动态',
+        item: FilteredItemDetail(
+          title: '包含视频的动态',
+          hits: [
+            FilterWordHit(
+              field: '视频标题',
+              word: '老',
+              snippet: '老爸祭天',
+            ),
+          ],
+          video: FilteredVideoRef(
+            bvid: 'BV1TEST',
+            aid: 1,
+            title: '视频标题',
+            cover: 'https://example.invalid/cover.jpg',
+          ),
+        ),
+      ),
+    ];
+    addTearDown(() => FilterAudit.entries.value = const []);
+
+    FilterAuditEntry? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FilterAuditDetails(
+            onOpenEntry: (entry) async {
+              opened = entry;
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pump();
+
+    expect(opened?.item.video?.bvid, 'BV1TEST');
+  });
 }
