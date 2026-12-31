@@ -3,7 +3,7 @@
 /// 内置词始终生效，用户配置的正则表达式会作为额外条件追加。
 abstract final class FilterWords {
   static const String builtIn =
-      '中国|辱|美国|港|塌|台湾|台海|臺灣|臺海|老|争议|右|扒|瓜|中美|中日|中韩|两岸|RH|rh|ru|华|底线|翻车|爱国|基本盘|盘盘|旭|军|鬼子|汉奸|汉j|汉jian|爆|歧视|言论';
+      '中国|辱|美国|港|塌|台湾|台海|臺灣|臺海|老日|争议|右|扒|瓜|中美|中韩|两岸|RH|rh|ru|华|底线|翻车|爱国|基本盘|盘盘|旭|军|鬼子|汉奸|汉j|汉jian|爆|歧视|言论';
 
   static final RegExp builtInRegExp = RegExp(builtIn, caseSensitive: false);
   static final RegExp _whitespace = RegExp(r'\s+');

@@ -19,7 +19,7 @@ void main() {
       ..ugcSeason = UgcSeason(
         title: '日本地理',
         sections: [
-          SectionItem(title: '中日两国语文对比'),
+          SectionItem(title: '美军历史'),
         ],
       );
 
@@ -59,7 +59,7 @@ void main() {
     expect(
       UgcIntroController.shouldBlockVideoDetail(
         data: data,
-        tags: [VideoTagItem(tagName: '老')],
+        tags: [VideoTagItem(tagName: '老日')],
       ),
       isTrue,
     );
@@ -69,8 +69,8 @@ void main() {
     final data = VideoDetailData()
       ..title = '普通标题'
       ..desc = '简介提到中国四国地方'
-      ..owner = Owner(name: '日语老师')
-      ..ugcSeason = UgcSeason(title: '中日系列');
+      ..owner = Owner(name: '老日UP')
+      ..ugcSeason = UgcSeason(title: '军武系列');
 
     final hits = UgcIntroController.keywordFilterHits(
       data: data,
@@ -82,8 +82,8 @@ void main() {
     final byField = {for (final hit in hits) hit.field: hit.word};
 
     expect(byField['简介'], '中国');
-    expect(byField['UP 主'], '老');
-    expect(byField['系列标题'], '中日');
+    expect(byField['UP 主'], '老日');
+    expect(byField['系列标题'], '军');
     expect(byField['标签'], '华');
     expect(byField.containsKey('标题'), isFalse);
   });

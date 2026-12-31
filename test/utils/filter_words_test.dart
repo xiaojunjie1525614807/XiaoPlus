@@ -17,13 +17,12 @@ void main() {
         '台海',
         '臺灣',
         '臺海',
-        '老',
+        '老日',
         '争议',
         '右',
         '扒',
         '瓜',
         '中美',
-        '中日',
         '中韩',
         '两岸',
         'RH',
@@ -66,6 +65,10 @@ void main() {
       expect(regex.hasMatch('台海'), isTrue);
       expect(regex.hasMatch('基本盘'), isTrue);
       expect(regex.hasMatch('盘盘'), isTrue);
+      expect(regex.hasMatch('老爸'), isFalse);
+      expect(regex.hasMatch('日语老师'), isFalse);
+      expect(regex.hasMatch('中日'), isFalse);
+      expect(regex.hasMatch('老日'), isTrue);
     });
 
     test('combines user patterns with the built-in words', () {
@@ -106,12 +109,12 @@ void main() {
           field: '简介',
           text: '这套日本地理教学讲到中国四国地方，\n也提到中国。',
         ),
-        (field: '标签', text: '老'),
+        (field: '标签', text: '老日'),
       ]);
 
       expect(
         hits.map((hit) => '${hit.field}:${hit.word}').toList(),
-        ['简介:中国', '标签:老'],
+        ['简介:中国', '标签:老日'],
       );
       expect(hits.first.snippet, contains('中国四国地方'));
       expect(hits.first.snippet, isNot(contains('\n')));

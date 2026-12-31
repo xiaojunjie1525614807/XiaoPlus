@@ -86,8 +86,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
   /// 详情页主标题、UP 主、tag 或简介命中强制词时拦截。
   ///
-  /// 分P和分季小节标题不参与，否则「中国四国地方」「中日两国语文对比」
-  /// 这类正常的课程小标题会误伤整个视频，且与列表页的过滤范围不一致。
+  /// 分P和分季小节标题不参与，否则「中国四国地方」这类正常的课程小标题
+  /// 会误伤整个视频，且与列表页的过滤范围不一致。
   static List<FilterWordHit> keywordFilterHits({
     required VideoDetailData data,
     required List<VideoTagItem>? tags,

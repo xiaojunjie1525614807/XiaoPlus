@@ -45,7 +45,7 @@ void main() {
                   'aid': 123,
                   'bvid': 'BVDYNAMIC',
                   'cid': 456,
-                  'title': '中日字幕05 老爸祭天',
+                  'title': '老日字幕05 老爸祭天',
                   'cover': 'https://example.invalid/dyn.jpg',
                 },
               },
@@ -61,7 +61,7 @@ void main() {
     final item = FilterAudit.entries.value.single.item;
     expect(item.video?.bvid, 'BVDYNAMIC');
     expect(item.video?.aid, 123);
-    expect(item.video?.title, '中日字幕05 老爸祭天');
+    expect(item.video?.title, '老日字幕05 老爸祭天');
     expect(item.hits.first.field, '视频标题');
   });
 }

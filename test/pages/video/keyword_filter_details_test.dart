@@ -20,8 +20,8 @@ void main() {
               ),
               FilterWordHit(
                 field: '标签',
-                word: '老',
-                snippet: '日语老师',
+                word: '老日',
+                snippet: '老日字幕',
               ),
             ],
           ),
@@ -34,7 +34,7 @@ void main() {
     expect(find.text('标题'), findsOneWidget);
     expect(find.text('命中「中国」'), findsOneWidget);
     expect(find.text('标签'), findsOneWidget);
-    expect(find.text('命中「老」'), findsOneWidget);
+    expect(find.text('命中「老日」'), findsOneWidget);
     expect(find.textContaining('中国四国地方'), findsOneWidget);
   });
 
@@ -85,8 +85,8 @@ void main() {
           hits: [
             FilterWordHit(
               field: '视频标题',
-              word: '老',
-              snippet: '老爸祭天',
+              word: '老日',
+              snippet: '老日字幕',
             ),
           ],
           video: FilteredVideoRef(
